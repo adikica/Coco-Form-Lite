@@ -9,14 +9,43 @@ if (!defined('ABSPATH')) { exit; }
 final class AdminMenu {
     public function hooks(): void {
         add_action('admin_menu', [$this, 'register_menu_pages']);
-        add_action('add_meta_boxes', [$this, 'register_meta_boxes']);
-        add_action('save_post_coco_form', [$this, 'save_form_meta'], 10, 2);
+        // The "Add New" submenu creates a draft and redirects. Must happen at admin_init
+        // (before the admin <head> renders), not inside the page callback — otherwise
+        // wp_safe_redirect fails with "headers already sent".
+        add_action('admin_init', [$this, 'maybe_create_new_form']);
         add_action('admin_enqueue_scripts', [$this, 'enqueue_admin_assets']);
         add_action('admin_post_cfl_duplicate_form', [$this, 'handle_duplicate_form']);
         add_action('admin_post_cfl_toggle_form_status', [$this, 'handle_toggle_status']);
         add_action('admin_post_cfl_delete_form', [$this, 'handle_delete_form']);
         add_action('admin_post_cfl_export_form_json', [$this, 'handle_export_form_json']); // NEW
         add_action('admin_post_cfl_import_form_json', [$this, 'handle_import_form_json']); // NEW
+    }
+
+    /**
+     * Triggered at admin_init: if the admin hit the "Add New" submenu, create a draft form
+     * and redirect to the standard post editor. Done here because page callbacks fire after
+     * the admin head/headers have been sent — redirecting from there breaks with the
+     * "Cannot modify header information" warning.
+     */
+    public function maybe_create_new_form(): void {
+        if (!is_admin()) return;
+        $page = isset($_GET['page']) ? sanitize_key((string) wp_unslash($_GET['page'])) : '';
+        if ($page !== 'coco-form-lite-new') return;
+        if (!current_user_can('manage_options')) return;
+
+        $id = wp_insert_post([
+            'post_type'   => 'coco_form',
+            'post_status' => 'draft',
+            'post_title'  => __('New form', 'coco-form-lite'),
+        ], true);
+
+        if (is_wp_error($id)) {
+            // Fall through to the page callback so the user sees an error instead of a blank page.
+            return;
+        }
+
+        wp_safe_redirect(get_edit_post_link((int) $id, ''));
+        exit;
     }
 
     public function register_menu_pages(): void {
@@ -54,7 +83,7 @@ final class AdminMenu {
             'Settings',
             'manage_options',
             'coco-form-lite-settings',
-            [$this, 'render_settings']
+            [new SettingsPage(), 'render']
         );
 
         // NEW: Import/Export submenu
@@ -68,28 +97,9 @@ final class AdminMenu {
         );
     }
 
-    public function register_meta_boxes(): void {
-        add_meta_box(
-            'coco_form_meta',
-            'Form Settings',
-            [$this, 'metabox_form_settings'],
-            'coco_form',
-            'normal',
-            'high'
-        );
-    }
-
     public function enqueue_admin_assets(string $hook): void {
         if (!str_contains($hook, 'coco-form-lite') && $hook !== 'post.php' && $hook !== 'post-new.php') {
             return;
-        }
-
-        // Enqueue WordPress media uploader
-        if ($hook === 'post.php' || $hook === 'post-new.php') {
-            global $post;
-            if ($post && $post->post_type === 'coco_form') {
-                wp_enqueue_media();
-            }
         }
 
         wp_add_inline_style('wp-admin', $this->get_admin_styles());
@@ -114,9 +124,6 @@ final class AdminMenu {
 .cfl-copy-btn:hover { background: #135e96; }
 .cfl-empty-state { text-align: center; padding: 60px 20px; background: #fff; border: 2px dashed #c3c4c7; border-radius: 8px; margin-top: 20px; }
 .cfl-empty-state-icon { font-size: 48px; color: #c3c4c7; margin-bottom: 16px; }
-.cfl-form-builder-toolbar { background: #f6f7f7; padding: 12px; border: 1px solid #c3c4c7; border-radius: 4px; margin-bottom: 12px; }
-.cfl-form-builder-toolbar strong { display: block; margin-bottom: 8px; color: #1d2327; }
-.cfl-insert-field-btn { margin-right: 6px; margin-bottom: 6px; }
 .cfl-settings-card { background: #fff; border: 1px solid #c3c4c7; border-radius: 4px; padding: 20px; margin-bottom: 20px; }
 .cfl-settings-card h2 { margin-top: 0; padding-bottom: 12px; border-bottom: 1px solid #c3c4c7; }
 .cfl-import-area { border: 2px dashed #c3c4c7; border-radius: 8px; padding: 40px; text-align: center; background: #fafafa; transition: all 0.3s; }
@@ -145,52 +152,6 @@ document.addEventListener('click', function(e) {
     }
 });
 
-// WordPress Media Uploader for Icon
-document.addEventListener('click', function(e) {
-    if (e.target.id === 'cfl-upload-icon-btn') {
-        e.preventDefault();
-        
-        if (typeof wp === 'undefined' || !wp.media) {
-            alert('WordPress media library not available');
-            return;
-        }
-        
-        const frame = wp.media({
-            title: 'Select or Upload Icon',
-            button: { text: 'Use this icon' },
-            library: { type: 'image' },
-            multiple: false
-        });
-        
-        frame.on('select', function() {
-            const attachment = frame.state().get('selection').first().toJSON();
-            const input = document.getElementById('upper_title_icon');
-            if (input) {
-                input.value = attachment.url;
-                input.dispatchEvent(new Event('change'));
-                
-                // Trigger preview update (form will refresh on save)
-                alert('Icon selected! Save the form to see the preview.');
-            }
-        });
-        
-        frame.open();
-    }
-});
-
-function cflInsertField(html) {
-    const textarea = document.querySelector('textarea[name="form_html"]');
-    if (!textarea) return;
-    
-    const start = textarea.selectionStart || 0;
-    const end = textarea.selectionEnd || 0;
-    const before = textarea.value.substring(0, start);
-    const after = textarea.value.substring(end);
-    
-    textarea.value = before + html + after;
-    textarea.focus();
-    textarea.selectionStart = textarea.selectionEnd = start + html.length;
-}
 JS;
     }
 
@@ -299,118 +260,16 @@ JS;
     }
 
     public function render_form_editor(): void {
+        // The create-and-redirect path runs at admin_init (see maybe_create_new_form). If
+        // execution reaches this callback the insert failed — show the user an error.
         if (!current_user_can('manage_options')) {
             return;
-        }
-
-        $id = wp_insert_post([
-            'post_type' => 'coco_form',
-            'post_status' => 'draft',
-            'post_title' => 'New Form — ' . date('M j, Y g:i A')
-        ], true);
-
-        if (!is_wp_error($id)) {
-            wp_safe_redirect(get_edit_post_link((int) $id, ''));
-            exit;
         }
 
         echo '<div class="wrap">';
         echo '<h1>Error</h1>';
-        echo '<div class="notice notice-error"><p>Could not create a new form. Please try again.</p></div>';
-        echo '</div>';
-    }
-
-    public function render_settings(): void {
-        if (!current_user_can('manage_options')) {
-            return;
-        }
-
-        $options = get_option(\CocoFormLite\OPT_SETTINGS, []);
-        
-        // Set defaults for new options
-        $options = array_merge([
-            'recaptcha_site_key' => '',
-            'recaptcha_secret' => '',
-            'forbidden_words' => '',
-            'block_disposable_emails' => '0',
-            'max_file_size' => '5',
-            'allowed_file_types' => 'jpg,jpeg,png,gif,pdf,doc,docx,txt',
-        ], $options);
-
-        if (isset($_POST['cfl_settings_nonce']) && wp_verify_nonce((string) $_POST['cfl_settings_nonce'], 'cfl_save_settings')) {
-            $options['recaptcha_site_key'] = sanitize_text_field((string) ($_POST['recaptcha_site_key'] ?? ''));
-            $options['recaptcha_secret'] = sanitize_text_field((string) ($_POST['recaptcha_secret'] ?? ''));
-            $options['forbidden_words'] = wp_kses_post((string) ($_POST['forbidden_words'] ?? ''));
-            $options['block_disposable_emails'] = isset($_POST['block_disposable_emails']) ? '1' : '0';
-            $options['max_file_size'] = max(1, min(50, (int) ($_POST['max_file_size'] ?? 5)));
-            $options['allowed_file_types'] = sanitize_text_field((string) ($_POST['allowed_file_types'] ?? 'jpg,jpeg,png,gif,pdf,doc,docx,txt'));
-            
-            update_option(\CocoFormLite\OPT_SETTINGS, $options);
-            
-            echo '<div class="notice notice-success is-dismissible"><p><strong>Settings saved successfully!</strong></p></div>';
-        }
-
-        echo '<div class="wrap">';
-        echo '<h1>Coco Form Lite — Settings</h1>';
-        echo '<form method="post">';
-        wp_nonce_field('cfl_save_settings', 'cfl_settings_nonce');
-
-        // reCAPTCHA Card
-        echo '<div class="cfl-settings-card">';
-        echo '<h2>🔒 reCAPTCHA v3 Protection</h2>';
-        echo '<table class="form-table"><tbody>';
-        echo '<tr>';
-        echo '<th scope="row"><label for="recaptcha_site_key">Site Key</label></th>';
-        echo '<td><input type="text" id="recaptcha_site_key" name="recaptcha_site_key" value="' . esc_attr($options['recaptcha_site_key']) . '" class="regular-text"></td>';
-        echo '</tr>';
-        echo '<tr>';
-        echo '<th scope="row"><label for="recaptcha_secret">Secret Key</label></th>';
-        echo '<td><input type="text" id="recaptcha_secret" name="recaptcha_secret" value="' . esc_attr($options['recaptcha_secret']) . '" class="regular-text">';
-        echo '<p class="description">Get your keys from <a href="https://www.google.com/recaptcha/admin" target="_blank">Google reCAPTCHA Admin</a></p></td>';
-        echo '</tr>';
-        echo '</tbody></table>';
-        echo '</div>';
-
-        // Spam Prevention Card
-        echo '<div class="cfl-settings-card">';
-        echo '<h2>🛡️ Spam Prevention</h2>';
-        echo '<table class="form-table"><tbody>';
-        echo '<tr>';
-        echo '<th scope="row"><label for="forbidden_words">Forbidden Words</label></th>';
-        echo '<td>';
-        echo '<textarea id="forbidden_words" name="forbidden_words" rows="6" class="large-text code">' . esc_textarea($options['forbidden_words']) . '</textarea>';
-        echo '<p class="description">One word/phrase per line. Submissions containing these will be rejected.</p>';
-        echo '</td>';
-        echo '</tr>';
-        echo '<tr>';
-        echo '<th scope="row">Disposable Emails</th>';
-        echo '<td>';
-        echo '<label><input type="checkbox" name="block_disposable_emails" value="1" ' . checked('1', $options['block_disposable_emails'], false) . '> Block disposable/temporary email addresses</label>';
-        echo '<p class="description">Prevents submissions from temporary email services.</p>';
-        echo '</td>';
-        echo '</tr>';
-        echo '</tbody></table>';
-        echo '</div>';
-
-        // NEW: File Upload Settings Card
-        echo '<div class="cfl-settings-card">';
-        echo '<h2>📎 File Upload Settings</h2>';
-        echo '<table class="form-table"><tbody>';
-        echo '<tr>';
-        echo '<th scope="row"><label for="max_file_size">Max File Size (MB)</label></th>';
-        echo '<td><input type="number" id="max_file_size" name="max_file_size" value="' . esc_attr((string)$options['max_file_size']) . '" min="1" max="50" class="small-text"> MB';
-        echo '<p class="description">Maximum allowed file size per upload (1-50 MB).</p></td>';
-        echo '</tr>';
-        echo '<tr>';
-        echo '<th scope="row"><label for="allowed_file_types">Allowed File Types</label></th>';
-        echo '<td><input type="text" id="allowed_file_types" name="allowed_file_types" value="' . esc_attr($options['allowed_file_types']) . '" class="regular-text">';
-        echo '<p class="description">Comma-separated file extensions (e.g., jpg,png,pdf,doc,docx)</p></td>';
-        echo '</tr>';
-        echo '</tbody></table>';
-        echo '</div>';
-
-        echo '<p class="submit"><button type="submit" class="button button-primary button-large">Save Changes</button></p>';
-        echo '</form>';
+        echo '<div class="notice notice-error"><p>Could not create a new form. Please try again, or check the PHP error log.</p></div>';
+        echo '<p><a href="' . esc_url(admin_url('admin.php?page=coco-form-lite')) . '" class="button">&larr; Back to forms</a></p>';
         echo '</div>';
     }
 
@@ -486,243 +345,6 @@ JS;
     }
 
     /* ============================
-     *   METABOX: FORM SETTINGS
-     * ============================ */
-
-    public function metabox_form_settings(\WP_Post $post): void {
-        wp_nonce_field('cfl_save_form_meta', 'cfl_form_meta_nonce');
-
-        $stored_cc  = get_post_meta($post->ID, '_cfl_email_cc', true);
-        $stored_bcc = get_post_meta($post->ID, '_cfl_email_bcc', true);
-        $cc_str  = is_array($stored_cc)  ? implode(', ', array_map('sanitize_email', $stored_cc))  : (string) $stored_cc;
-        $bcc_str = is_array($stored_bcc) ? implode(', ', array_map('sanitize_email', $stored_bcc)) : (string) $stored_bcc;
-
-        $fields = [
-            'email_to'         => (string) get_post_meta($post->ID, '_cfl_email_to', true),
-            'email_subject'    => (string) get_post_meta($post->ID, '_cfl_email_subject', true),
-            'email_from'       => (string) get_post_meta($post->ID, '_cfl_email_from', true),
-            'email_cc'         => $cc_str,
-            'email_bcc'        => $bcc_str,
-            'html_title'       => (string) get_post_meta($post->ID, '_cfl_html_title', true),
-            'html_subtitle'    => (string) get_post_meta($post->ID, '_cfl_html_subtitle', true),
-            'wrapper_class'    => (string) get_post_meta($post->ID, '_cfl_wrapper_class', true),
-            'additional_headers'=> (string) get_post_meta($post->ID, '_cfl_additional_headers', true),
-            'redirect_to'      => (string) get_post_meta($post->ID, '_cfl_redirect_to', true),
-            'reply_to'        => (string) get_post_meta($post->ID, '_cfl_reply_to', true),
-            'reply_to_field'  => (string) get_post_meta($post->ID, '_cfl_reply_to_field', true),
-            'is_active'        => (string) get_post_meta($post->ID, '_cfl_is_active', true),
-            'attach_uploads'   => (string) get_post_meta($post->ID, '_cfl_attach_uploads', true), // NEW
-            'form_html'        => (string) get_post_meta($post->ID, '_cfl_form_html', true),
-            'success_message'  => (string) get_post_meta($post->ID, '_cfl_success_message', true),
-            'button_label'     => (string) get_post_meta($post->ID, '_cfl_button_label', true),
-			'upper_title'        => (string) get_post_meta($post->ID, '_cfl_upper_title', true),
-    'upper_title_icon'   => (string) get_post_meta($post->ID, '_cfl_upper_title_icon', true),
-        ];
-
-        $button_label = $fields['button_label'] ?: 'Send';
-
-        echo '<table class="form-table"><tbody>';
-        
-        echo '<tr><th scope="row"><label for="is_active">Form Status</label></th>';
-        echo '<td><label><input type="checkbox" id="is_active" name="is_active" value="1" ' . checked('1', $fields['is_active'], false) . '> <strong>Active</strong> (form will accept submissions)</label></td></tr>';
-        
-        echo '<tr><th scope="row"><label for="email_to">Email To</label></th>';
-        echo '<td><input type="text" id="email_to" name="email_to" value="' . esc_attr($fields['email_to']) . '" class="regular-text">';
-        echo '<p class="description">Multiple recipients: comma/space/semicolon separated. Supports "Name &lt;email@domain&gt;".</p></td></tr>';
-        
-        echo '<tr><th scope="row"><label for="email_subject">Email Subject</label></th>';
-        echo '<td><input type="text" id="email_subject" name="email_subject" value="' . esc_attr($fields['email_subject']) . '" class="regular-text"></td></tr>';
-        
-        echo '<tr><th scope="row"><label for="email_from">Email From</label></th>';
-        echo '<td><input type="email" id="email_from" name="email_from" value="' . esc_attr($fields['email_from']) . '" class="regular-text"></td></tr>';
-
-        echo '<tr><th scope="row"><label for="email_cc">Cc</label></th>';
-        echo '<td><input type="text" id="email_cc" name="email_cc" value="' . esc_attr($fields['email_cc']) . '" class="regular-text">';
-        echo '<p class="description">Optional. Multiple recipients allowed.</p></td></tr>';
-
-        echo '<tr><th scope="row"><label for="email_bcc">Bcc</label></th>';
-        echo '<td><input type="text" id="email_bcc" name="email_bcc" value="' . esc_attr($fields['email_bcc']) . '" class="regular-text">';
-        echo '<p class="description">Optional and hidden.</p></td></tr>';
-        
-        echo '<tr><th scope="row"><label for="reply_to">Reply-To (static)</label></th>';
-        echo '<td><input type="text" id="reply_to" name="reply_to" value="' . esc_attr($fields['reply_to']) . '" class="regular-text"></td></tr>';
-
-        echo '<tr><th scope="row"><label for="reply_to_field">Reply-To from field</label></th>';
-        echo '<td><input type="text" id="reply_to_field" name="reply_to_field" value="' . esc_attr($fields['reply_to_field']) . '" class="regular-text">';
-        echo '<p class="description">Field name containing user email (e.g., <code>email</code>).</p></td></tr>';
-
-        // NEW: File upload setting
-        echo '<tr><th scope="row">File Attachments</th>';
-        echo '<td><label><input type="checkbox" name="attach_uploads" value="1" ' . checked('1', $fields['attach_uploads'], false) . '> Attach uploaded files to notification email</label>';
-        echo '<p class="description">If checked, files uploaded via the form will be attached to the email notification.</p></td></tr>';
-        
-        echo '<tr><th scope="row"><label for="upper_title">Upper Title</label></th>';
-        echo '<td><input type="text" id="upper_title" name="upper_title" value="' . esc_attr($fields['upper_title']) . '" class="regular-text">';
-        echo '<p class="description">Optional text displayed above the main form title (e.g., "Contact Us" or "Get Started").</p></td></tr>';
-        
-        echo '<tr><th scope="row"><label for="upper_title_icon">Upper Title Icon</label></th>';
-        echo '<td>';
-        echo '<input type="text" id="upper_title_icon" name="upper_title_icon" value="' . esc_attr($fields['upper_title_icon']) . '" class="regular-text" placeholder="https://example.com/icon.svg">';
-        echo '<button type="button" class="button" id="cfl-upload-icon-btn" style="margin-left:8px;">Upload Icon</button>';
-        if ($fields['upper_title_icon']) {
-            $ext = strtolower(pathinfo($fields['upper_title_icon'], PATHINFO_EXTENSION));
-            echo '<div style="margin-top:12px;padding:12px;background:#f9f9f9;border:1px solid #ddd;border-radius:4px;">';
-            echo '<strong>Preview:</strong><br>';
-            if ($ext === 'svg') {
-                echo '<img src="' . esc_url($fields['upper_title_icon']) . '" style="max-width:64px;max-height:64px;margin-top:8px;" alt="Icon preview">';
-            } else {
-                echo '<img src="' . esc_url($fields['upper_title_icon']) . '" style="max-width:64px;max-height:64px;margin-top:8px;" alt="Icon preview">';
-            }
-            echo '</div>';
-        }
-        echo '<p class="description">Upload an icon (SVG, PNG, JPG, WebP). SVG recommended for best quality. Max 200KB.</p>';
-        echo '</td></tr>';
-        
-        echo '<tr><th scope="row"><label for="html_title">Form Title (Display)</label></th>';
-        echo '<td><input type="text" id="html_title" name="html_title" value="' . esc_attr($fields['html_title']) . '" class="regular-text"></td></tr>';
-        
-        echo '<tr><th scope="row"><label for="html_subtitle">Form Subtitle</label></th>';
-        echo '<td><input type="text" id="html_subtitle" name="html_subtitle" value="' . esc_attr($fields['html_subtitle']) . '" class="regular-text"></td></tr>';
-        
-        echo '<tr><th scope="row"><label for="wrapper_class">Wrapper CSS Class</label></th>';
-        echo '<td><input type="text" id="wrapper_class" name="wrapper_class" value="' . esc_attr($fields['wrapper_class']) . '" class="regular-text"></td></tr>';
-        
-        echo '<tr><th scope="row"><label for="success_message">Success Message</label></th>';
-        echo '<td><input type="text" id="success_message" name="success_message" value="' . esc_attr($fields['success_message']) . '" class="regular-text"></td></tr>';
-        
-        echo '<tr><th scope="row"><label for="button_label">Submit Button Label</label></th>';
-        echo '<td><input type="text" id="button_label" name="button_label" value="' . esc_attr($fields['button_label']) . '" class="regular-text"></td></tr>';
-        
-        echo '<tr><th scope="row"><label for="redirect_to">Redirect URL (Optional)</label></th>';
-        echo '<td><input type="url" id="redirect_to" name="redirect_to" value="' . esc_attr($fields['redirect_to']) . '" class="regular-text">';
-        echo '<p class="description">Leave empty to show success message inline</p></td></tr>';
-        
-        echo '<tr><th scope="row"><label for="additional_headers">Additional Email Headers (legacy)</label></th>';
-        echo '<td><textarea id="additional_headers" name="additional_headers" rows="3" class="large-text code">' . esc_textarea($fields['additional_headers']) . '</textarea>';
-        echo '<p class="description">Legacy field. Use Cc/Bcc inputs above instead.</p></td></tr>';
-        
-        echo '<tr><th scope="row"><label for="form_html">Form HTML</label></th>';
-        echo '<td>';
-        echo '<p class="description" style="margin-top:0;"><strong>Important:</strong> Every input must have a unique <code>name</code> attribute.</p>';
-        
-        // Toolbar
-        echo '<div class="cfl-form-builder-toolbar">';
-        echo '<strong>Quick Insert Field Templates:</strong>';
-        
-        // All form field buttons
-        echo '<button type="button" class="button cfl-insert-field-btn" onclick="cflInsertField(`<div class=&quot;cfl-field&quot;>\n  <label for=&quot;full_name&quot;>Full Name</label>\n  <input id=&quot;full_name&quot; type=&quot;text&quot; name=&quot;full_name&quot; required>\n</div>\n`)">📝 Text Input</button>';
-        echo '<button type="button" class="button cfl-insert-field-btn" onclick="cflInsertField(`<div class=&quot;cfl-field&quot;>\n  <label for=&quot;email&quot;>Email</label>\n  <input id=&quot;email&quot; type=&quot;email&quot; name=&quot;email&quot; required>\n</div>\n`)">✉️ Email</button>';
-        echo '<button type="button" class="button cfl-insert-field-btn" onclick="cflInsertField(`<div class=&quot;cfl-field&quot;>\n  <label for=&quot;phone&quot;>Phone</label>\n  <input id=&quot;phone&quot; type=&quot;tel&quot; name=&quot;phone&quot;>\n</div>\n`)">📞 Phone</button>';
-        echo '<button type="button" class="button cfl-insert-field-btn" onclick="cflInsertField(`<div class=&quot;cfl-field&quot;>\n  <label for=&quot;message&quot;>Message</label>\n  <textarea id=&quot;message&quot; name=&quot;message&quot; rows=&quot;4&quot;></textarea>\n</div>\n`)">💬 Textarea</button>';
-        echo '<button type="button" class="button cfl-insert-field-btn" onclick="cflInsertField(`<div class=&quot;cfl-field&quot;>\n  <label for=&quot;category&quot;>Category</label>\n  <select id=&quot;category&quot; name=&quot;category&quot;>\n    <option value=&quot;&quot;>Select...</option>\n    <option value=&quot;general&quot;>General</option>\n    <option value=&quot;support&quot;>Support</option>\n  </select>\n</div>\n`)">📋 Dropdown</button>';
-        echo '<button type="button" class="button cfl-insert-field-btn" onclick="cflInsertField(`<div class=&quot;cfl-field&quot;>\n  <label><input type=&quot;checkbox&quot; name=&quot;agree&quot; required> I agree</label>\n</div>\n`)">☑️ Checkbox</button>';
-        echo '<button type="button" class="button cfl-insert-field-btn" onclick="cflInsertField(`<fieldset class=&quot;cfl-field&quot;>\n  <legend>Contact Method</legend>\n  <label><input type=&quot;radio&quot; name=&quot;contact_method&quot; value=&quot;email&quot;> Email</label>\n  <label><input type=&quot;radio&quot; name=&quot;contact_method&quot; value=&quot;phone&quot;> Phone</label>\n</fieldset>\n`)">🔘 Radio Group</button>';
-        echo '<button type="button" class="button cfl-insert-field-btn" onclick="cflInsertField(`<div class=&quot;cfl-field&quot;>\n  <label for=&quot;file_upload&quot;>Upload File</label>\n  <input id=&quot;file_upload&quot; type=&quot;file&quot; name=&quot;file_upload&quot;>\n</div>\n`)">📎 File Upload</button>';
-        echo '<button type="button" class="button cfl-insert-field-btn" onclick="cflInsertField(`<div class=&quot;cfl-field&quot;>\n  <label for=&quot;date&quot;>Date</label>\n  <input id=&quot;date&quot; type=&quot;date&quot; name=&quot;date&quot;>\n</div>\n`)">📅 Date</button>';
-        echo '<button type="button" class="button button-primary cfl-insert-field-btn" onclick="cflInsertField(`<div class=&quot;cfl-field&quot;>\n  <button type=&quot;submit&quot;>' . esc_js($button_label) . '</button>\n</div>\n`)">🚀 Submit Button</button>';
-        echo '</div>';
-
-        echo '<textarea id="form_html" name="form_html" rows="16" class="large-text code" style="font-family: monospace;">' . esc_textarea($fields['form_html']) . '</textarea>';
-        echo '</td></tr>';
-        
-        echo '</tbody></table>';
-    }
-
-    public function save_form_meta(int $post_id, \WP_Post $post): void {
-        if (!isset($_POST['cfl_form_meta_nonce']) || !wp_verify_nonce((string) $_POST['cfl_form_meta_nonce'], 'cfl_save_form_meta')) {
-            return;
-        }
-
-        if (defined('DOING_AUTOSAVE') && DOING_AUTOSAVE) {
-            return;
-        }
-
-        if (!current_user_can('edit_post', $post_id)) {
-            return;
-        }
-
-        // Checkboxes
-        update_post_meta($post_id, '_cfl_is_active', isset($_POST['is_active']) ? '1' : '0');
-        update_post_meta($post_id, '_cfl_attach_uploads', isset($_POST['attach_uploads']) ? '1' : '0'); // NEW
-
-        // Email normalization
-        $email_to  = (string) ($_POST['email_to']  ?? '');
-        $email_cc  = (string) ($_POST['email_cc']  ?? '');
-        $email_bcc = (string) ($_POST['email_bcc'] ?? '');
-
-        $norm_to   = $this->normalize_email_list($email_to);
-        $norm_cc   = $this->normalize_email_list($email_cc);
-        $norm_bcc  = $this->normalize_email_list($email_bcc);
-
-        update_post_meta($post_id, '_cfl_email_to', implode(', ', $norm_to));
-        update_post_meta($post_id, '_cfl_email_cc',  $norm_cc);
-        update_post_meta($post_id, '_cfl_email_bcc', $norm_bcc);
-
-        // Sync legacy headers
-        $legacy = [];
-        if (!empty($norm_cc))  { $legacy[] = 'Cc: '  . implode(', ', $norm_cc); }
-        if (!empty($norm_bcc)) { $legacy[] = 'Bcc: ' . implode(', ', $norm_bcc); }
-        $legacy_str = implode("\n", $legacy);
-
-        $additional_headers_raw = (string) ($_POST['additional_headers'] ?? '');
-        $additional_headers_out = trim($additional_headers_raw) !== '' 
-            ? trim($additional_headers_raw) . (trim($legacy_str) !== '' ? "\n" . $legacy_str : '')
-            : $legacy_str;
-
-        update_post_meta($post_id, '_cfl_additional_headers', $additional_headers_out);
-
-        // Text fields
-        $map_text = [
-            '_cfl_email_subject'   => 'email_subject',
-            '_cfl_email_from'      => 'email_from',
-            '_cfl_upper_title'     => 'upper_title',      // NEW
-            '_cfl_upper_title_icon'=> 'upper_title_icon', // NEW
-            '_cfl_html_title'      => 'html_title',
-            '_cfl_html_subtitle'   => 'html_subtitle',
-            '_cfl_wrapper_class'   => 'wrapper_class',
-            '_cfl_redirect_to'     => 'redirect_to',
-            '_cfl_success_message' => 'success_message',
-            '_cfl_button_label'    => 'button_label',
-            '_cfl_reply_to'        => 'reply_to',        
-            '_cfl_reply_to_field'  => 'reply_to_field', 
-        ];
-        foreach ($map_text as $meta_key => $field_name) {
-            if (isset($_POST[$field_name]) && is_string($_POST[$field_name])) {
-                // Special handling for icon URL
-                if ($field_name === 'upper_title_icon') {
-                    $url = esc_url_raw((string) $_POST[$field_name]);
-                    update_post_meta($post_id, $meta_key, $url);
-                } else {
-                    update_post_meta($post_id, $meta_key, sanitize_text_field((string) $_POST[$field_name]));
-                }
-            }
-        }
-
-        // Form HTML (allow list)
-        if (isset($_POST['form_html']) && is_string($_POST['form_html'])) {
-            $allowed_html = [
-                'div'      => ['class' => true, 'id' => true, 'style' => true, 'data-*' => true],
-                'span'     => ['class' => true, 'id' => true, 'style' => true],
-                'label'    => ['for' => true, 'class' => true, 'id' => true, 'style' => true],
-                'input'    => ['type' => true, 'name' => true, 'value' => true, 'placeholder' => true, 'required' => true, 'class' => true, 'id' => true, 'style' => true, 'min' => true, 'max' => true, 'step' => true, 'pattern' => true, 'checked' => true, 'disabled' => true, 'readonly' => true, 'autocomplete' => true, 'data-*' => true, 'aria-*' => true, 'size' => true, 'maxlength' => true, 'multiple' => true, 'accept' => true],
-                'textarea' => ['name' => true, 'rows' => true, 'cols' => true, 'placeholder' => true, 'required' => true, 'class' => true, 'id' => true, 'style' => true, 'maxlength' => true, 'data-*' => true, 'aria-*' => true, 'readonly' => true, 'disabled' => true],
-                'select'   => ['name' => true, 'required' => true, 'class' => true, 'id' => true, 'style' => true, 'multiple' => true, 'data-*' => true, 'aria-*' => true],
-                'option'   => ['value' => true, 'selected' => true],
-                'button'   => ['type' => true, 'name' => true, 'value' => true, 'class' => true, 'id' => true, 'style' => true, 'data-*' => true, 'aria-*' => true],
-                'br'       => [],
-                'p'        => ['class' => true, 'id' => true, 'style' => true],
-                'ul'       => ['class' => true, 'id' => true, 'style' => true],
-                'ol'       => ['class' => true, 'id' => true, 'style' => true],
-                'li'       => ['class' => true, 'id' => true, 'style' => true],
-                'fieldset' => ['class' => true, 'id' => true, 'style' => true],
-                'legend'   => ['class' => true, 'id' => true, 'style' => true],
-            ];
-            $sanitized = wp_kses((string) $_POST['form_html'], $allowed_html);
-            update_post_meta($post_id, '_cfl_form_html', $sanitized);
-        }
-    }
-
-    /* ============================
      *   ACTION HANDLERS
      * ============================ */
 
@@ -761,13 +383,13 @@ JS;
             '_cfl_html_title', '_cfl_html_subtitle', '_cfl_wrapper_class', 
             '_cfl_additional_headers', '_cfl_redirect_to', '_cfl_form_html', 
             '_cfl_success_message', '_cfl_button_label', '_cfl_reply_to', 
-            '_cfl_reply_to_field', '_cfl_attach_uploads',
+            '_cfl_reply_to_field', '_cfl_attach_uploads', '_cfl_display', '_cfl_open_label', Look::META,
         ];
 
         foreach ($meta_keys as $key) {
             $value = get_post_meta($form_id, $key, true);
             if ($value !== '' && $value !== null) {
-                update_post_meta($new_id, $key, $value);
+                update_post_meta($new_id, $key, wp_slash($value)); // else pattern="\d{4}" loses its backslash
             }
         }
 
@@ -867,7 +489,7 @@ JS;
             '_cfl_html_subtitle', '_cfl_wrapper_class', '_cfl_additional_headers',
             '_cfl_redirect_to', '_cfl_form_html', '_cfl_success_message',
             '_cfl_button_label', '_cfl_is_active', '_cfl_reply_to',
-            '_cfl_reply_to_field', '_cfl_attach_uploads',
+            '_cfl_reply_to_field', '_cfl_attach_uploads', '_cfl_display', '_cfl_open_label', Look::META,
         ];
 
         foreach ($meta_keys as $key) {
@@ -891,7 +513,7 @@ JS;
             wp_die('Unauthorized', 403);
         }
 
-        if (!isset($_POST['cfl_import_nonce']) || !wp_verify_nonce((string) $_POST['cfl_import_nonce'], 'cfl_import_json')) {
+        if (!isset($_POST['cfl_import_nonce']) || !wp_verify_nonce((string) wp_unslash($_POST['cfl_import_nonce']), 'cfl_import_json')) {
             wp_die('Invalid nonce', 403);
         }
 
@@ -899,15 +521,25 @@ JS;
             wp_die('No file uploaded or upload error', 400);
         }
 
+        // Reject anything that isn't a JSON file by extension + size cap.
+        $upload_name = (string) ($_FILES['import_file']['name'] ?? '');
+        $upload_ext  = strtolower(pathinfo($upload_name, PATHINFO_EXTENSION));
+        if ($upload_ext !== 'json') {
+            wp_die('Only .json files are accepted.', 400);
+        }
+        if ((int) ($_FILES['import_file']['size'] ?? 0) > 1024 * 1024) {
+            wp_die('Import file exceeds 1 MB.', 400);
+        }
+
         $file_content = file_get_contents($_FILES['import_file']['tmp_name']);
-        
+
         if ($file_content === false) {
             wp_die('Failed to read uploaded file', 500);
         }
 
         $data = json_decode($file_content, true);
 
-        if (!is_array($data) || !isset($data['form'])) {
+        if (!is_array($data) || !isset($data['form']) || !is_array($data['form'])) {
             wp_die('Invalid JSON format. Please upload a valid Coco Form Lite export file.', 400);
         }
 
@@ -915,18 +547,49 @@ JS;
         $new_id = wp_insert_post([
             'post_type' => 'coco_form',
             'post_status' => 'draft',
-            'post_title' => ($data['form']['title'] ?? 'Imported Form') . ' (Imported)',
-            'post_content' => $data['form']['content'] ?? '',
+            'post_title' => sanitize_text_field((string) ($data['form']['title'] ?? 'Imported Form')) . ' (Imported)',
+            'post_content' => wp_kses_post((string) ($data['form']['content'] ?? '')),
         ], true);
 
         if (is_wp_error($new_id)) {
-            wp_die('Failed to create form: ' . $new_id->get_error_message(), 500);
+            wp_die('Failed to create form: ' . esc_html($new_id->get_error_message()), 500);
         }
+
+        // Allow-list of meta keys that can be imported — never trust arbitrary keys from a
+        // JSON file. An attacker with manage_options could already write to any meta key
+        // via the DB, but we still scope the importer to its own surface.
+        $allowed_meta_keys = [
+            '_cfl_email_to', '_cfl_email_subject', '_cfl_email_from',
+            '_cfl_email_cc', '_cfl_email_bcc',
+            '_cfl_upper_title', '_cfl_upper_title_icon',
+            '_cfl_html_title', '_cfl_html_subtitle', '_cfl_wrapper_class',
+            '_cfl_additional_headers', '_cfl_redirect_to', '_cfl_form_html',
+            '_cfl_success_message', '_cfl_button_label',
+            '_cfl_reply_to', '_cfl_reply_to_field', '_cfl_attach_uploads', '_cfl_display', '_cfl_open_label', Look::META,
+        ];
 
         // Import metadata
         if (!empty($data['form']['meta']) && is_array($data['form']['meta'])) {
             foreach ($data['form']['meta'] as $key => $value) {
-                update_post_meta($new_id, $key, $value);
+                if (!is_string($key) || !in_array($key, $allowed_meta_keys, true)) {
+                    continue;
+                }
+                // Refuse anything that isn't a scalar or a simple array of scalars; this blocks
+                // serialized PHP objects (PHP object injection) hidden in the JSON.
+                if ($key === Look::META) {
+                    $value = is_array($value) ? array_intersect_key(Look::clean($value), $value) : [];
+                } elseif (is_array($value)) {
+                    $value = array_values(array_filter($value, 'is_scalar'));
+                } elseif (!is_scalar($value)) {
+                    continue;
+                }
+                if ($key === '_cfl_form_html' && is_string($value)) {
+                    // Force the same allow-list used at save_form_meta time.
+                    $value = wp_kses($value, self::allowed_form_html());
+                }
+                // JSON values arrive unslashed; update_metadata() will strip a
+                // slash level regardless, so add one back first.
+                update_post_meta($new_id, $key, wp_slash($value));
             }
         }
 
@@ -945,7 +608,7 @@ JS;
      *  HELPERS
      * ============ */
 
-    private function normalize_email_list(string $input): array {
+    public static function normalize_email_list(string $input): array {
         if (trim($input) === '') return [];
         if (preg_match_all('/[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}/i', $input, $m)) {
             $emails = array_map('sanitize_email', $m[0]);
@@ -954,4 +617,68 @@ JS;
         }
         return [];
     }
+
+    /**
+     * Tags and attributes permitted inside an author-supplied form body.
+     *
+     * Deliberately narrow: this markup is echoed unescaped on the front end, so
+     * anything that can execute (script, iframe, object, svg, on* handlers,
+     * href/src on arbitrary elements) must never appear here — wp_kses strips
+     * event attributes for us, but only for tags it knows about.
+     *
+     * @return array<string,array<string,bool>>
+     */
+    public static function allowed_form_html(): array {
+        $common = ['class' => true, 'id' => true, 'style' => true, 'data-*' => true, 'role' => true, 'title' => true, 'lang' => true, 'dir' => true];
+        // One by one: wp_kses() reads a «*» only after data-, so «aria-*» let none of them through.
+        $common += array_fill_keys(['aria-label', 'aria-labelledby', 'aria-describedby', 'aria-hidden', 'aria-required', 'aria-live', 'aria-controls', 'aria-expanded', 'aria-current'], true);
+        $cell    = $common + ['colspan' => true, 'rowspan' => true, 'scope' => true];
+
+        return apply_filters('cfl_allowed_form_html', [
+            'div'      => $common,
+            'span'     => $common,
+            'p'        => $common,
+            'small'    => $common,
+            'strong'   => $common,
+            'em'       => $common,
+            'b'        => $common,
+            'i'        => $common,
+            'h2'       => $common,
+            'h3'       => $common,
+            'h4'       => $common,
+            'hr'       => $common,
+            'br'       => [],
+            'ul'       => $common,
+            'ol'       => $common,
+            'li'       => $common,
+            'table'    => $common,
+            'thead'    => $common,
+            'tbody'    => $common,
+            'tr'       => $common,
+            'th'       => $cell,
+            'td'       => $cell,
+            'fieldset' => $common,
+            'legend'   => $common,
+            'a'        => $common + ['href' => true, 'target' => true, 'rel' => true],
+            'label'    => $common + ['for' => true],
+            'input'    => $common + [
+                'type' => true, 'name' => true, 'value' => true, 'placeholder' => true,
+                'required' => true, 'min' => true, 'max' => true, 'step' => true,
+                'pattern' => true, 'checked' => true, 'disabled' => true, 'readonly' => true,
+                'autocomplete' => true, 'size' => true, 'maxlength' => true, 'minlength' => true,
+                'multiple' => true, 'accept' => true, 'inputmode' => true, 'list' => true,
+            ],
+            'textarea' => $common + [
+                'name' => true, 'rows' => true, 'cols' => true, 'placeholder' => true,
+                'required' => true, 'maxlength' => true, 'minlength' => true,
+                'readonly' => true, 'disabled' => true, 'autocomplete' => true,
+            ],
+            'select'   => $common + ['name' => true, 'required' => true, 'multiple' => true, 'size' => true, 'disabled' => true, 'autocomplete' => true],
+            'option'   => ['value' => true, 'selected' => true, 'disabled' => true, 'label' => true],
+            'optgroup' => ['label' => true, 'disabled' => true],
+            'datalist' => ['id' => true],
+            'button'   => $common + ['type' => true, 'name' => true, 'value' => true, 'disabled' => true],
+        ]);
+    }
+
 }

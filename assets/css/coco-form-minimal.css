@@ -1,0 +1,49 @@
+/**
+ * Coco Form Lite: «Minimal» (Settings → Look, or a form's own «Look» tab). Order, spacing and clear states; letters and
+ * colours come from the theme.
+ *
+ * Every selector stands in :where(), so it weighs nothing: any rule of the theme wins, even a plain «input { … }».
+ * No !important, no fight. The class names are listed in README.md › Style a form yourself.
+ */
+
+:where(.cfl-wrap.cfl-minimal) { container-type: inline-size; max-width: 640px; }
+:where(.cfl-wrap.cfl-minimal, .cfl-minimal *) { box-sizing: border-box; }
+:where(.cfl-minimal .cfl-upper-title) { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+:where(.cfl-minimal .cfl-icon) { width: 48px; height: 48px; object-fit: contain; }
+:where(.cfl-minimal :is(.cfl-title, .cfl-sub)) { margin-bottom: 16px; }
+
+/* One column, two where there is room and a field asks for half */
+:where(.cfl-minimal .cfl-form) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+:where(.cfl-minimal .cfl-form > *) { grid-column: 1 / -1; min-width: 0; margin: 0; }
+
+@container (min-width: 460px) {
+    :where(.cfl-minimal .cfl-form) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    :where(.cfl-minimal .cfl-form > .cfl-half) { grid-column: auto; }
+}
+
+/* Fields */
+:where(.cfl-minimal .cfl-field) { display: flex; flex-direction: column; gap: 6px; }
+:where(.cfl-minimal fieldset.cfl-field) { min-inline-size: 0; padding: 0; border: 0; }
+:where(.cfl-minimal fieldset.cfl-field > legend) { padding: 0; }
+:where(.cfl-minimal .cfl-field) :where(input:not([type=checkbox], [type=radio], [type=file], [type=range], [type=color]), select, textarea) {
+    width: 100%;
+    min-height: 44px;
+    padding: 9px 12px;
+    border: 1px solid #7d8796;
+    border-radius: var(--cfl-radius, 4px);
+    font: inherit;
+}
+:where(.cfl-minimal .cfl-field textarea) { min-height: 112px; resize: vertical; }
+:where(.cfl-minimal .cfl-field label:has(> [type=radio], > [type=checkbox])) { display: flex; align-items: baseline; gap: 8px; }
+:where(.cfl-minimal .cfl-field) :where(input, select, textarea):where(:focus-visible) { outline: 2px solid currentColor; outline-offset: 1px; }
+
+/* What is wrong, and the answer of the site */
+:where(.cfl-minimal .cfl-field [aria-invalid="true"], .cfl-minimal .cfl-field .cfl-invalid) { border-color: #b3261e; }
+:where(.cfl-minimal .cfl-field-error) { display: block; color: #b3261e; font-size: .9375em; }
+:where(.cfl-minimal .cfl-error, .cfl-minimal .cfl-success) { display: none; margin-bottom: 16px; padding: 12px 14px; border: 1px solid; border-inline-start-width: 4px; }
+:where(.cfl-minimal .cfl-error) { color: #b3261e; }
+:where(.cfl-minimal .cfl-success) { color: #1b6b35; }
+
+:where(.cfl-minimal .cfl-actions) { display: flex; flex-wrap: wrap; gap: 12px; }
+:where(.cfl-minimal .cfl-form [type=submit], .cfl-open.cfl-minimal) { min-height: 44px; padding: 10px 24px; border-radius: var(--cfl-radius, 4px); font: inherit; cursor: pointer; }
+:where(.cfl-minimal .cfl-form [type=submit]:disabled) { cursor: progress; opacity: .7; }

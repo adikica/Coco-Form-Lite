@@ -1,0 +1,100 @@
+/**
+ * Coco Form Lite: a form that opens in a window. Loaded only on a page that has one, also when the bundled look is
+ * off, so it holds what the window needs and nothing about the fields.
+ */
+
+.cfl-popup {
+    position: fixed;
+    inset: 0;
+    width: min(640px, calc(100vw - 32px));
+    max-width: none;
+    height: fit-content;
+    max-height: calc(100dvh - 32px);
+    padding: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scroll-padding-top: 60px; /* a field reached with the Tab key stops below the close button */
+    border: 0;
+    border-radius: var(--cfl-radius, 8px);
+    background: var(--cfl-box, #fff);
+    background: var(--cfl-box, light-dark(#fff, #1b1f27));
+    color-scheme: var(--cfl-scheme, inherit);
+    box-shadow: 0 24px 64px rgb(10 16 28 / .32);
+}
+
+/* A block theme gives everything in the content its own top and bottom margin, also a window: this one weighs more. */
+dialog.cfl-popup[data-cfl-popup] { margin: auto; }
+
+.cfl-popup::backdrop { background: rgb(12 18 30 / .55); }
+
+.cfl-popup .cfl-wrap {
+    max-width: none;
+    margin: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+/* «Modern» brings its own distance to the edge; the other styles get one that any rule of the theme can change. */
+:where(.cfl-popup .cfl-wrap:not(.cfl-modern)) { padding: 24px; }
+
+/* The close button stands over the corner, not in the way of the fields: only what is up there makes room for it. */
+.cfl-popup .cfl-wrap > .cfl-upper-title:first-child { padding-inline: 44px; }
+.cfl-popup .cfl-wrap > .cfl-title:first-child { padding-inline-end: 44px; }
+.cfl-popup .cfl-wrap:not(:has(> .cfl-upper-title, > .cfl-title)) { padding-top: 60px; }
+
+.cfl-popup .cfl-close {
+    position: sticky;
+    top: 8px;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-block: 8px -52px; /* takes no height of its own */
+    margin-inline: auto 8px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: #e9ecf0;
+    background: color-mix(in srgb, currentColor 11%, var(--cfl-box, light-dark(#fff, #1b1f27))); /* solid: fields scroll past under it */
+    color: var(--cfl-ink, inherit);
+    font: 400 26px/1 system-ui, sans-serif;
+    cursor: pointer;
+}
+
+.cfl-popup .cfl-close:hover { background: #d5dae1; background: color-mix(in srgb, currentColor 22%, var(--cfl-box, light-dark(#fff, #1b1f27))); }
+.cfl-popup .cfl-close:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+@media (prefers-reduced-motion: no-preference) {
+    .cfl-popup,
+    .cfl-popup::backdrop {
+        opacity: 0;
+        transition: opacity .18s ease, translate .22s cubic-bezier(.2, .7, .3, 1), display .22s allow-discrete, overlay .22s allow-discrete;
+    }
+
+    .cfl-popup { translate: 0 12px; }
+
+    .cfl-popup[open],
+    .cfl-popup[open]::backdrop { opacity: 1; }
+
+    .cfl-popup[open] { translate: 0 0; }
+
+    @starting-style {
+        .cfl-popup[open],
+        .cfl-popup[open]::backdrop { opacity: 0; }
+
+        .cfl-popup[open] { translate: 0 12px; }
+    }
+}
+
+/* On a phone the window sits at the bottom, where the thumb is. */
+@media (max-width: 520px) {
+    .cfl-popup {
+        width: 100vw;
+        max-height: 92dvh;
+        border-end-start-radius: 0;
+        border-end-end-radius: 0;
+    }
+
+    dialog.cfl-popup[data-cfl-popup] { margin-bottom: 0; }
+}
