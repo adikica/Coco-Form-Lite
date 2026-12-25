@@ -62,9 +62,14 @@ foreach (['coco_form_entry', 'coco_form'] as $cfl_type) {
 delete_option('coco_form_lite_settings');
 delete_option('coco_form_lite_texts');
 delete_option('coco_form_lite_db_version');
+delete_option('coco_form_lite_ai_state');
+delete_option('coco_form_lite_ai_count');
+delete_option('coco_form_lite_replies');
 
 wp_unschedule_hook('cfl_prune_entries');
 wp_unschedule_hook('cfl_spam_digest');
+wp_unschedule_hook('cfl_ai_retest');
+wp_unschedule_hook('cfl_ai_mail');
 
 // Transients are cheap to leave behind but tidy to remove; object-cache-backed
 // installs have no rows here, which is fine — those expire on their own.

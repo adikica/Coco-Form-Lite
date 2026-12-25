@@ -55,8 +55,7 @@ final class Phrases
                 continue;
             }
             foreach ($needles as $needle => $line) {
-                $needle = (string) $needle; // a line of digits became an integer key
-                if (str_contains($text, $needle) && (!$whole_words || self::as_words($text, $needle))) {
+                if (self::stands_in($text, (string) $needle, $whole_words)) { // a line of digits became an integer key
                     return $line;
                 }
             }
@@ -65,10 +64,27 @@ final class Phrases
         return null;
     }
 
+    /** Whether a phrase is in a text; both already in the plain form. */
+    public static function stands_in(string $text, string $needle, bool $whole_words): bool
+    {
+        return str_contains($text, $needle) && (!$whole_words || self::as_words($text, $needle));
+    }
+
     /** @return string[] The lines of a list, trimmed, without the empty ones. */
     public static function lines(string $list): array
     {
         return array_values(array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', $list) ?: []), static fn(string $line): bool => $line !== ''));
+    }
+
+    /** The text without broken bytes: with one in it, every pattern with /u gives up on the whole text. */
+    public static function whole(string $text): string
+    {
+        $mark = mb_substitute_character();
+        mb_substitute_character('none');
+        $text = mb_scrub($text, 'UTF-8');
+        mb_substitute_character($mark);
+
+        return $text;
     }
 
     /**
@@ -78,6 +94,7 @@ final class Phrases
      */
     public static function plain(string $text): string
     {
+        $text = self::whole($text);
         // Format characters (zero width, soft hyphen, text direction), fillers and variation selectors.
         $text = preg_replace('/[\p{Cf}\x{034F}\x{115F}\x{1160}\x{17B4}\x{17B5}\x{3164}\x{FFA0}\x{FE00}-\x{FE0F}]+/u', '', $text) ?? $text;
         $text = class_exists(\Normalizer::class)

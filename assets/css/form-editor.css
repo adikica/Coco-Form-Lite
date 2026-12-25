@@ -98,3 +98,20 @@
     .cfl-row.description { padding-left: 0; }
     .cfl-tool { width: 40px; height: 40px; }
 }
+
+/* ---- Emails ---- */
+
+.cfl-mail-looks { margin-top: 24px; }
+.cfl-mail-looks .cfl-choice-card { width: 165px; }
+.cfl-mail-looks .cfl-choice-art { background: #f0f0f1; }
+.cfl-mail-letter .cfl-choice-art::before { inset: 10px 24px; background: linear-gradient(#8c8f94, #8c8f94) 8px 10px / 40% 5px no-repeat, linear-gradient(#c3c4c7, #c3c4c7) 8px 23px / calc(100% - 16px) 5px no-repeat, linear-gradient(#c3c4c7, #c3c4c7) 8px 34px / calc(100% - 16px) 5px no-repeat, linear-gradient(#c3c4c7, #c3c4c7) 8px 45px / 55% 5px no-repeat, #fff; }
+.cfl-mail-card .cfl-choice-art::before { inset: 10px 24px; background: linear-gradient(#2271b1, #2271b1) 0 0 / 100% 16px no-repeat, linear-gradient(#c3c4c7, #c3c4c7) 8px 26px / calc(100% - 16px) 5px no-repeat, linear-gradient(#e2e4e7, #e2e4e7) 8px 36px / calc(100% - 16px) 1px no-repeat, linear-gradient(#c3c4c7, #c3c4c7) 8px 43px / calc(100% - 16px) 5px no-repeat, #fff; }
+.cfl-mail-old .cfl-choice-art::before { inset: 10px 24px; background: linear-gradient(#173c50, #173c50) 0 0 / 100% 24px no-repeat, linear-gradient(#ffb017, #ffb017) 50% 17px / 22px 2px no-repeat, linear-gradient(#c3c4c7, #c3c4c7) 8px 33px / calc(100% - 16px) 5px no-repeat, linear-gradient(#c3c4c7, #c3c4c7) 8px 45px / 60% 5px no-repeat, #fff; }
+.cfl-mail-custom .cfl-choice-art::before { content: "</>"; inset: 10px 24px; display: grid; place-items: center; background: #fff; color: #50575e; font: 600 18px/1 ui-monospace, Consolas, monospace; }
+.cfl-mail-own { display: none; }
+.cfl-mail-looks:has([value=custom]:checked) + .cfl-mail-own, .cfl-mail-reply-more:has(.cfl-mail-looks [value=custom]:checked) .cfl-mail-own { display: grid; }
+.cfl-mail-reply { margin-top: 24px; padding-top: 24px; border-top: 1px solid #dcdcde; }
+.cfl-mail-reply:not(:has(#reply_on:checked)) .cfl-mail-reply-more { display: none; }
+.cfl-mail-preview { margin-top: 12px; }
+.cfl-mail-preview iframe { display: block; width: 100%; max-width: 680px; height: 460px; border: 1px solid #c3c4c7; border-radius: 6px; background: #fff; }
+.cfl-mail-subject { margin: 0 0 8px; font-weight: 600; }

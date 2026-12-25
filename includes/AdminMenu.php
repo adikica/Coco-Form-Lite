@@ -383,7 +383,7 @@ JS;
             '_cfl_html_title', '_cfl_html_subtitle', '_cfl_wrapper_class', 
             '_cfl_additional_headers', '_cfl_redirect_to', '_cfl_form_html', 
             '_cfl_success_message', '_cfl_button_label', '_cfl_reply_to', 
-            '_cfl_reply_to_field', '_cfl_attach_uploads', '_cfl_display', '_cfl_open_label', Look::META,
+            '_cfl_reply_to_field', '_cfl_attach_uploads', '_cfl_display', '_cfl_open_label', Look::META, AiCheck::META_OFF, ...array_values(Mails::META),
         ];
 
         foreach ($meta_keys as $key) {
@@ -485,11 +485,12 @@ JS;
 
         $meta_keys = [
             '_cfl_email_to', '_cfl_email_subject', '_cfl_email_from',
-            '_cfl_email_cc', '_cfl_email_bcc', '_cfl_html_title',
+            '_cfl_email_cc', '_cfl_email_bcc',
+            '_cfl_upper_title', '_cfl_upper_title_icon', '_cfl_html_title',
             '_cfl_html_subtitle', '_cfl_wrapper_class', '_cfl_additional_headers',
             '_cfl_redirect_to', '_cfl_form_html', '_cfl_success_message',
             '_cfl_button_label', '_cfl_is_active', '_cfl_reply_to',
-            '_cfl_reply_to_field', '_cfl_attach_uploads', '_cfl_display', '_cfl_open_label', Look::META,
+            '_cfl_reply_to_field', '_cfl_attach_uploads', '_cfl_display', '_cfl_open_label', Look::META, AiCheck::META_OFF, ...array_values(Mails::META),
         ];
 
         foreach ($meta_keys as $key) {
@@ -565,7 +566,7 @@ JS;
             '_cfl_html_title', '_cfl_html_subtitle', '_cfl_wrapper_class',
             '_cfl_additional_headers', '_cfl_redirect_to', '_cfl_form_html',
             '_cfl_success_message', '_cfl_button_label',
-            '_cfl_reply_to', '_cfl_reply_to_field', '_cfl_attach_uploads', '_cfl_display', '_cfl_open_label', Look::META,
+            '_cfl_reply_to', '_cfl_reply_to_field', '_cfl_attach_uploads', '_cfl_display', '_cfl_open_label', Look::META, AiCheck::META_OFF, ...array_values(Mails::META),
         ];
 
         // Import metadata
@@ -586,6 +587,9 @@ JS;
                 if ($key === '_cfl_form_html' && is_string($value)) {
                     // Force the same allow-list used at save_form_meta time.
                     $value = wp_kses($value, self::allowed_form_html());
+                }
+                if (in_array($key, Mails::META, true)) {
+                    $value = Mails::clean($key, $value);
                 }
                 // JSON values arrive unslashed; update_metadata() will strip a
                 // slash level regardless, so add one back first.

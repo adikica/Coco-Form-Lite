@@ -4,10 +4,10 @@ declare(strict_types=1);
  * Plugin Name:       Coco Form Lite
  * Plugin URI:        https://github.com/adikica/Coco-Form-Lite
  * Description:       Lightweight custom form builder with hardened spam protection, server-side validation, protected file uploads and entry management. Shortcode: [coco_form id="123"].
- * Version:           1.5.0
+ * Version:           1.7.0
  * Requires at least: 6.2
  * Requires PHP:      8.3
- * Author:            Coco
+ * Author:            Adi Kica
  * License:           GPL-2.0-or-later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain:       coco-form-lite
@@ -18,7 +18,7 @@ namespace CocoFormLite;
 
 if (!defined('ABSPATH')) { exit; }
 
-const VERSION      = '1.5.0';
+const VERSION = '1.7.0';
 const OPT_SETTINGS = 'coco_form_lite_settings';
 const OPT_DB_VER   = 'coco_form_lite_db_version';
 
@@ -71,6 +71,8 @@ function deactivate(): void
 {
     Retention::unschedule();
     wp_unschedule_hook(SpamFolder::CRON_DIGEST);
+    wp_unschedule_hook(AiCheck::CRON);
+    wp_unschedule_hook(AiCheck::CRON_MAIL);
 }
 register_deactivation_hook(__FILE__, __NAMESPACE__ . '\deactivate');
 
@@ -91,6 +93,7 @@ add_action('plugins_loaded', static function (): void {
     (new Retention())->hooks();
     (new SpamFolder())->hooks();
     Language::hooks();
+    AiCheck::hooks();
     (new FormEditor())->hooks(); // its preview is a front end page
     (new SettingsPage())->hooks(); // so is its sample form
 
@@ -98,6 +101,8 @@ add_action('plugins_loaded', static function (): void {
         (new AdminMenu())->hooks();
         (new AdminEntries())->hooks();
         (new SpamTools())->hooks();
+        (new Suggestions())->hooks();
+        (new MailEditor())->hooks();
     }
 });
 

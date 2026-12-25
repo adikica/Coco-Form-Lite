@@ -44,6 +44,11 @@ final class SettingsPage
         wp_localize_script('cfl-settings', 'cflSettings', [
             'lookUrl'  => add_query_arg([self::LOOK => 1, '_wpnonce' => wp_create_nonce(self::LOOK)], home_url('/')),
             'tryNonce' => wp_create_nonce(SpamTools::TRY_ACTION),
+            'aiNonce'  => wp_create_nonce(SpamTools::AI_ACTION),
+            'suggest'  => AiCheck::provider() !== '' ? wp_create_nonce(Suggestions::LIST_ACTION) : '',
+            'aiOff'    => function_exists('wp_supports_ai') && !wp_supports_ai(),
+            'aiPaused' => AiCheck::is_on() && AiCheck::state()['paused'],
+            'aiKeys'   => array_values(array_filter(array_keys(AiClient::PROVIDERS), static fn(string $id): bool => AiCheck::config_key() !== '' ? in_array(AiCheck::provider(), ['', $id], true) : AiCheck::connector_key($id) !== '')),
             'missing'  => Settings::missing_recommended_words(Settings::str('forbidden_words')),
             'text'     => [
                 'saved'       => __('Everything is saved.', 'coco-form-lite'),
@@ -65,6 +70,14 @@ final class SettingsPage
                 /* translators: %s: lowest accepted score */
                 'from'        => __('From %s', 'coco-form-lite'),
                 'noSecret'    => __('Secret key missing', 'coco-form-lite'),
+                'noKey'       => __('Key missing', 'coco-form-lite'),
+                'notes'       => __('Marks spam', 'coco-form-lite'),
+                'holds'       => __('Holds spam', 'coco-form-lite'),
+                /* translators: %s: words */
+                'addPhrase'   => __('Add «%s» to the list', 'coco-form-lite'),
+                'add'         => __('Add', 'coco-form-lite'),
+                'testing'     => __('Asking…', 'coco-form-lite'),
+                'paused'      => __('Paused', 'coco-form-lite'),
                 /* translators: 1: rules that are on, 2: all rules */
                 'rules'       => __('%1$s of %2$s rules on', 'coco-form-lite'),
                 'languages'   => count(Language::locales()) > 1 ? (string) count(Language::locales()) : strtoupper(Language::code(get_locale())),
@@ -97,6 +110,7 @@ final class SettingsPage
         $tabs  = [
             'spam'    => ['shield', __('Protection', 'coco-form-lite')],
             'captcha' => ['google', __('reCAPTCHA', 'coco-form-lite')],
+            'ai'      => ['lightbulb', __('AI', 'coco-form-lite')],
             'look'    => ['art', __('Look', 'coco-form-lite')],
             'texts'   => ['translation', __('Texts', 'coco-form-lite')],
             'files'   => ['paperclip', __('Files', 'coco-form-lite')],
@@ -136,6 +150,7 @@ final class SettingsPage
             match ($key) {
                 'spam'    => $this->spam($o),
                 'captcha' => $this->captcha($o),
+                'ai'      => $this->ai($o),
                 'look'    => $this->appearance($o),
                 'texts'   => $this->texts(),
                 'files'   => $this->files($o),
@@ -170,6 +185,7 @@ final class SettingsPage
             echo '<p><button type="button" class="button" id="cfl-recommended" hidden>' . esc_html($offer) . '</button> <span id="cfl-recommended-done" role="status"></span></p>';
             echo '<noscript><label><input type="checkbox" name="forbidden_words_add_recommended" value="1"> ' . esc_html($offer) . '</label></noscript>';
         }
+        echo '<div id="cfl-suggest" class="cfl-suggest" hidden><h4>' . esc_html__('The AI found these in your spam', 'coco-form-lite') . '</h4><p>' . esc_html__('A line here holds such messages for free, before the AI is asked, and also when its credit has ended.', 'coco-form-lite') . '</p><ul></ul></div>';
         echo '</div></div>';
         $this->toggle($o, 'forbidden_whole_words', __('Whole words only', 'coco-form-lite'), __('«seo» does not match «Seoul».', 'coco-form-lite'), __('A longer word still matches with a short ending («casino», «casinos»). Off, a line matches anywhere, also inside other words.', 'coco-form-lite'));
         $this->number($o, 'max_links', __('Links allowed in a message', 'coco-form-lite'), __('Empty: no limit. 0 refuses every link, which stops most «proof of payment» and SEO spam.', 'coco-form-lite'), '', 0, 50, __('A link is https://…, www.…, or a domain with a path such as example.com/file. The visitor is asked to take the links out, and a copy is kept in the Spam folder. Email addresses and fields of type url do not count.', 'coco-form-lite'), 'links');
@@ -215,6 +231,13 @@ final class SettingsPage
             'names'   => [__('Name', 'coco-form-lite'), 'bot_name'],
             'links'   => [__('Links', 'coco-form-lite'), 'too_many_links'],
             'captcha' => [__('reCAPTCHA', 'coco-form-lite'), 'recaptcha_low_score'],
+            'seen'    => [__('Seen', 'coco-form-lite'), 'seen_before'],
+            'ai'      => [__('AI', 'coco-form-lite'), 'ai_spam'],
+        ];
+
+        $always = [
+            'robots' => __('A hidden field only robots fill in, and a signed time: a form sent within a moment is not from a person.', 'coco-form-lite'),
+            'seen'   => __('A text that you or the AI called spam in the last 7 days is held at once when it comes again, whoever sends it.', 'coco-form-lite'),
         ];
 
         echo '<div class="cfl-path" id="cfl-path" data-row hidden><div class="cfl-path-head"><h3>' . esc_html__('The way of a message', 'coco-form-lite') . '</h3><p>';
@@ -233,11 +256,11 @@ final class SettingsPage
         echo '</p></div><ol class="cfl-path-line">';
         foreach ($stations as $key => [$label, $reason]) {
             $count = $by[$reason] ?? 0;
-            $inner = '<i aria-hidden="true"></i><b>' . esc_html($label) . '</b><span data-station="' . esc_attr($key) . '">' . ($key === 'robots' ? esc_html__('Always on', 'coco-form-lite') : '') . '</span>'
+            $inner = '<i aria-hidden="true"></i><b>' . esc_html($label) . '</b><span data-station="' . esc_attr($key) . '">' . (isset($always[$key]) ? esc_html__('Always on', 'coco-form-lite') : '') . '</span>'
                 /* translators: %s: number of messages */
                 . ($count > 0 ? '<em>' . esc_html(sprintf(__('%s held', 'coco-form-lite'), number_format_i18n($count))) . '</em>' : '');
-            echo '<li data-rule="' . esc_attr($key) . '">' . ($key === 'robots'
-                ? '<div class="cfl-path-stop" title="' . esc_attr__('A hidden field only robots fill in, and a signed time: a form sent within a moment is not from a person.', 'coco-form-lite') . '">' . $inner . '</div>'
+            echo '<li data-rule="' . esc_attr($key) . '"' . (isset($always[$key]) ? ' data-always' : '') . '>' . (isset($always[$key])
+                ? '<div class="cfl-path-stop" title="' . esc_attr($always[$key]) . '">' . $inner . '</div>'
                 : '<button type="button" class="cfl-path-stop">' . $inner . '</button>') . '</li>'; // phpcs:ignore WordPress.Security.EscapeOutput -- built from escaped parts above.
         }
         echo '<li data-rule="inbox" class="is-end"><div class="cfl-path-stop"><i aria-hidden="true"></i><b>' . esc_html__('Your inbox', 'coco-form-lite') . '</b><span>' . esc_html__('Email and Entries', 'coco-form-lite') . '</span></div></li></ol>';
@@ -246,7 +269,7 @@ final class SettingsPage
             . '<textarea id="cfl_try_text" rows="2" placeholder="' . esc_attr__('Paste a message you received, spam or real', 'coco-form-lite') . '" aria-describedby="cfl_try_help"></textarea>'
             . '<button type="button" id="cfl_try_button">' . esc_html__('Send it through', 'coco-form-lite') . '</button>'
             . '<p id="cfl_try_result" role="status" aria-live="polite"></p>'
-            . '<p id="cfl_try_help">' . esc_html__('Checks words and links with the settings on this screen, before you save. Nothing is stored or emailed.', 'coco-form-lite') . '</p></div></div>';
+            . '<p id="cfl_try_help">' . esc_html__('Checks words, links and, if it is on, the AI, with the settings on this screen before you save. Nothing is stored or emailed.', 'coco-form-lite') . '</p></div></div>';
     }
 
     /** @param array<int,array{reason:string,detail:string,held:int,real:int}> $stats */
@@ -296,6 +319,77 @@ final class SettingsPage
         $this->row_end();
         $this->slider($o, 'recaptcha_threshold', __('Lowest score that passes', 'coco-form-lite'), __('0 lets everybody through, 1 only certain humans. Google suggests 0.5. A message below it goes to the Spam folder.', 'coco-form-lite'), '0', '1', '0.1', '');
         $this->card_end();
+    }
+
+    /** @param array<string,mixed> $o */
+    private function ai(array $o): void
+    {
+        $service = AiCheck::provider();
+        $state   = AiCheck::state();
+        if ($state['paused'] && AiCheck::is_on()) {
+            echo '<div class="notice notice-warning inline" id="cfl-ai-paused"><p><strong>' . esc_html__('The AI check is paused. Your forms keep working.', 'coco-form-lite') . '</strong> ' . esc_html(AiCheck::reason($state)) . '</p></div>';
+        }
+        if (function_exists('wp_supports_ai') && !wp_supports_ai()) {
+            echo '<div class="notice notice-info inline"><p>' . esc_html__('AI is switched off for this whole site (in wp-config.php or by another plugin), so this check does not run.', 'coco-form-lite') . '</p></div>';
+        }
+
+        $this->card(__('A last look by AI', 'coco-form-lite'), esc_html__('Reads only the messages that got through every other check, once each. What it finds in spam is offered to you as new «Forbidden words», so the free checks get stronger. It needs a key of one of these services, which charges a small amount per message. If the credit ends or the service fails, your forms work as without it.', 'coco-form-lite'));
+        $this->row('ai_provider', __('Service', 'coco-form-lite'), __('Off: no message leaves this site.', 'coco-form-lite'), 'ai');
+        echo '<select id="ai_provider" name="ai_provider" aria-describedby="ai_provider-help"><option value="">' . esc_html__('Off', 'coco-form-lite') . '</option>';
+        foreach (AiClient::PROVIDERS as $id => $one) {
+            echo '<option value="' . esc_attr($id) . '" data-model="' . esc_attr($one['model']) . '" ' . selected($service, $id, false) . '>' . esc_html($one['name']) . '</option>';
+        }
+        echo '</select>';
+        $this->row_end();
+
+        $has = $o['ai_key'] !== '';
+        $this->row('ai_key', __('Key', 'coco-form-lite'), match (true) {
+            AiCheck::config_key() !== '' => __('The key in wp-config.php (CFL_AI_KEY) is used.', 'coco-form-lite'),
+            $has                  => __('A key is saved. It is not shown here; type a new one to replace it.', 'coco-form-lite'),
+            default               => __('Stays on the server, visitors never see it.', 'coco-form-lite'),
+        }, '', __('Without a key here, the one from Settings → Connectors is used when WordPress knows the service (Claude, ChatGPT, Gemini). Set a monthly spending limit at the service: then a flood of messages can never cost more than that.', 'coco-form-lite'));
+        echo '<input type="password" id="ai_key" name="ai_key" value="" class="regular-text code" autocomplete="new-password" data-1p-ignore data-lpignore="true" data-saved="' . ($has ? '1' : '') . '" placeholder="' . ($has ? '••••••••••••••••' : '') . '" aria-describedby="ai_key-help">';
+        echo '<p><button type="button" class="button" id="cfl-ai-test">' . esc_html__('Test the connection', 'coco-form-lite') . '</button> <span id="cfl-ai-result" role="status" aria-live="polite"></span></p>';
+        foreach (AiClient::PROVIDERS as $id => $one) {
+            /* translators: %s: name of an AI service */
+            echo '<p class="cfl-ai-get" data-ai-note="' . esc_attr($id) . '"><a href="' . esc_url($one['keys']) . '" target="_blank" rel="noopener">' . esc_html(sprintf(__('Get a key at %s', 'coco-form-lite'), $one['name'])) . '</a></p>';
+        }
+        $this->row_end();
+
+        echo '<div class="cfl-s-row is-wide" data-row><div class="cfl-s-text"><b>' . esc_html__('What the service gets', 'coco-form-lite') . '</b><p>' . esc_html__('What the visitor wrote and chose, the name of the form and the kind of attached files. A short answer such as a name, a phone number or an address is not sent, only that there is one; of an email address only the part after the @. Not the IP address, not the files. What somebody writes about themselves inside the message is sent with it. Mention the service in your privacy policy.', 'coco-form-lite') . '</p>';
+        foreach (self::ai_notes() as $id => [$text, $link]) {
+            echo '<p data-ai-note="' . esc_attr($id) . '">' . esc_html(AiClient::PROVIDERS[$id]['name'] . ': ' . $text) . ' <a href="' . esc_url($link) . '" target="_blank" rel="noopener">' . esc_html__('Read it there', 'coco-form-lite') . '</a></p>';
+        }
+        echo '</div></div>';
+        $this->card_end();
+
+        $this->card(__('What happens with its answer', 'coco-form-lite'));
+        $this->row('ai_mode', __('When the AI is sure it is spam', 'coco-form-lite'), __('Start with «Only mark it» and look at Entries for a week or two. Move to Spam what it marked rightly; if it is always right, let it hold them.', 'coco-form-lite'));
+        echo '<select id="ai_mode" name="ai_mode" aria-describedby="ai_mode-help"><option value="note" ' . selected($o['ai_mode'], 'note', false) . '>' . esc_html__('Only mark it, still email it', 'coco-form-lite') . '</option><option value="hold" ' . selected($o['ai_mode'], 'hold', false) . '>' . esc_html__('Hold it in the Spam folder', 'coco-form-lite') . '</option></select>';
+        $this->row_end();
+        $this->row('ai_business', __('What you do, in one sentence', 'coco-form-lite'), __('For example: «Windows and doors in Tirana, for homes and builders». The AI then knows a real enquiry better.', 'coco-form-lite'));
+        echo '<input type="text" id="ai_business" name="ai_business" value="' . esc_attr((string) $o['ai_business']) . '" class="regular-text" maxlength="300" aria-describedby="ai_business-help">';
+        $this->row_end();
+        [$used] = AiCheck::today();
+        /* translators: %d: number of messages */
+        $this->number($o, 'ai_daily_max', __('Messages a day, at most', 'coco-form-lite'), sprintf(__('Protects your credit from a flood. More than that are delivered without this check. Today so far: %d.', 'coco-form-lite'), $used), '', 1, 10000);
+        $this->row('ai_mail', __('Tell this address when the service stops', 'coco-form-lite'), __('Whoever pays for the key. One email when the credit ends or the key is refused, one when it works again. Empty: the address of the site\'s administrator.', 'coco-form-lite'));
+        echo '<input type="email" id="ai_mail" name="ai_mail" value="' . esc_attr((string) $o['ai_mail']) . '" class="regular-text" placeholder="' . esc_attr((string) get_option('admin_email')) . '" aria-describedby="ai_mail-help">';
+        $this->row_end();
+        $this->text($o, 'ai_model', __('Model', 'coco-form-lite'), __('Empty: the small, cheap one this plugin chose. Only for people who know the service.', 'coco-form-lite'));
+        $this->card_end();
+    }
+
+    /** What each service says about the data it gets (read 2026-12-25). @return array<string,array{0:string,1:string}> */
+    private static function ai_notes(): array
+    {
+        return [
+            'anthropic' => [__('does not train its models with it by default, and deletes it within 30 days.', 'coco-form-lite'), 'https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training'],
+            'openai'    => [__('does not train its models with it by default, and keeps logs for up to 30 days.', 'coco-form-lite'), 'https://developers.openai.com/api/docs/guides/your-data'],
+            'google'    => [__('for visitors in the EU, the UK and Switzerland its terms allow only the paid version. The free one may use the texts to improve its products, and people may read them.', 'coco-form-lite'), 'https://ai.google.dev/gemini-api/terms'],
+            'mistral'   => [__('a company in France. It may train its models with the texts unless you switch that off in your account there.', 'coco-form-lite'), 'https://help.mistral.ai/en/articles/347617-do-you-use-my-user-data-to-train-your-artificial-intelligence-models'],
+            'deepseek'  => [__('stores data in China and may train its models with it. For visitors in the EU ask a lawyer first.', 'coco-form-lite'), 'https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html'],
+        ];
     }
 
     /** @param array<string,mixed> $o */
@@ -444,7 +538,22 @@ final class SettingsPage
         $site_key = sanitize_text_field((string) ($post['recaptcha_site_key'] ?? ''));
         $secret   = sanitize_text_field((string) ($post['recaptcha_secret'] ?? ''));
 
+        // The same for the key of the AI service; another service needs its own.
+        $ai      = sanitize_key((string) ($post['ai_provider'] ?? ''));
+        $ai      = isset(AiClient::PROVIDERS[$ai]) ? $ai : '';
+        $ai_key  = trim(sanitize_text_field((string) ($post['ai_key'] ?? '')));
+        $ai_key  = $ai_key !== '' || $ai !== AiCheck::provider() ? $ai_key : Settings::str('ai_key');
+        $ai_mail = sanitize_email((string) ($post['ai_mail'] ?? ''));
+        $before  = [AiCheck::provider(), Settings::str('ai_key'), Settings::str('ai_model')];
+
         Settings::save([
+            'ai_provider'              => $ai,
+            'ai_key'                   => $ai === '' ? '' : $ai_key,
+            'ai_model'                 => (string) preg_replace('/[^A-Za-z0-9._:\/-]/', '', (string) ($post['ai_model'] ?? '')),
+            'ai_mode'                  => ($post['ai_mode'] ?? '') === 'hold' ? 'hold' : 'note',
+            'ai_business'              => mb_substr(sanitize_text_field((string) ($post['ai_business'] ?? '')), 0, 300),
+            'ai_daily_max'             => (string) max(1, min(10000, (int) ($post['ai_daily_max'] ?? 300))),
+            'ai_mail'                  => is_email($ai_mail) ? $ai_mail : '',
             'recaptcha_site_key'       => $site_key,
             'recaptcha_secret'         => $site_key === '' ? '' : ($secret !== '' ? $secret : Settings::str('recaptcha_secret')),
             'recaptcha_threshold'      => (string) max(0, min(1, (float) ($post['recaptcha_threshold'] ?? 0.5))),
@@ -474,6 +583,9 @@ final class SettingsPage
             'inline_errors'            => isset($post['inline_errors']) ? '1' : '0',
         ] + Look::settings_from($post));
 
+        if ($before !== [AiCheck::provider(), Settings::str('ai_key'), Settings::str('ai_model')]) {
+            AiCheck::forget_state();
+        }
         $this->wrong_texts = Language::save($post);
 
         // The .htaccess body depends on protect_uploads, and the retention cron

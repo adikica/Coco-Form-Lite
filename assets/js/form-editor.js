@@ -661,7 +661,40 @@
         root.querySelector('.cfl-popup-only').hidden = !on;
     }
 
-    $('cfl-test-send').addEventListener('click', function (e) {
+    // The emails, as they would be with what is on the screen now.
+    Array.prototype.forEach.call(root.querySelectorAll('.cfl-mail-show'), function (button) {
+        var kind = button.dataset.kind, box = button.nextElementSibling, frame = box.querySelector('iframe'), part = button.closest('.cfl-panel'), wait = 0, asked = 0;
+        var value = function (name) { var f = part.querySelector('[name="' + kind + '_' + name + '"]:checked') || part.querySelector('[name="' + kind + '_' + name + '"]:not([type=radio])'); return f ? f.value : ''; };
+        var show = function () {
+            var data = new FormData(), mine = ++asked;
+            data.set('action', 'cfl_mail_preview');
+            data.set('_ajax_nonce', cfg.mailNonce);
+            data.set('form_id', cfg.formId);
+            data.set('kind', kind);
+            ['look', 'html', 'subject', 'text'].forEach(function (name) { data.set(name, value(name)); });
+            fetch(window.ajaxurl, { method: 'POST', body: data, credentials: 'same-origin' })
+                .then(function (r) { return r.json(); })
+                .then(function (r) {
+                    if (mine !== asked) return;
+                    if (!r.success) throw 0;
+                    box.querySelector('.cfl-mail-subject').textContent = r.data.subject;
+                    frame.srcdoc = r.data.html;
+                })
+                .catch(function () { if (mine === asked) box.querySelector('.cfl-mail-subject').textContent = '⚠️ No answer from the server. Reload the page and try again.'; });
+        };
+        button.addEventListener('click', function () {
+            box.hidden = !box.hidden;
+            button.setAttribute('aria-expanded', String(!box.hidden));
+            if (!box.hidden) show();
+        });
+        part.addEventListener('input', function (e) {
+            if (box.hidden || (e.target.name || '').indexOf(kind + '_') !== 0) return;
+            window.clearTimeout(wait);
+            wait = window.setTimeout(show, 400);
+        });
+    });
+
+    if ($('cfl-test-send')) $('cfl-test-send').addEventListener('click', function (e) {
         var button = e.currentTarget, out = $('cfl-test-result'), data = new FormData();
         data.set('action', 'cfl_send_test');
         data.set('_ajax_nonce', cfg.testNonce);

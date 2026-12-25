@@ -18,6 +18,7 @@ foreach ( array( false, true ) as $w ) {
 	$t( 'купить казино онлайн', 'казино', $w, 'казино', 'a Russian phrase still works' ); $t( '在线赌场奖金大放送', '赌场', $w, '赌场', 'Chinese, no spaces' );
 	$t( 'see [url=http://x]', '[url=', $w, '[url=', 'symbols' ); $t( 'see C:\temp\x', 'C:\temp', $w, 'C:\temp', 'backslash' ); $t( 'call 12345 now', '12345', $w, '12345', 'digits only' );
 	$t( 'a perfectly normal question', "casino bonus\n\nviagra online", $w, null, 'normal text' ); $t( "bad utf8 \xC3\x28 casino bonus", 'casino bonus', $w, 'casino bonus', 'broken bytes do not hide the rest' );
+	$t( "\xFF casino\u{200B} bonus", 'casino bonus', $w, 'casino bonus', 'a broken byte does not switch off the search for invisible characters' ); $t( "\xFF ｃａｓｉｎｏ bonus", 'casino bonus', $w, 'casino bonus', 'nor for full width letters' ); $t( "cas\xFFino bonus", 'casino bonus', $w, 'casino bonus', 'a broken byte inside a word' );
 }
 $t( 'our specialist will call', 'cialis', false, 'cialis', 'anywhere: inside a word, as before' ); $t( 'our specialist will call', 'cialis', true, null, 'whole words: not in «specialist»' );
 $t( 'A flat in Seoul', 'seo', true, null, 'not in «Seoul»' ); $t( 'We do SEO, cheap', 'seo', true, 'seo', '«SEO,»' ); $t( 'the space is big', 'spa', true, null, 'not in «space»' );

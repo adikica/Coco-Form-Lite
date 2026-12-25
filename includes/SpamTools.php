@@ -13,6 +13,7 @@ if (!defined('ABSPATH')) { exit; }
 final class SpamTools
 {
     public const TRY_ACTION = 'cfl_try_message';
+    public const AI_ACTION  = 'cfl_test_ai';
 
     /** Days the «What the rules held» table looks back. */
     public const DAYS = 90;
@@ -20,6 +21,64 @@ final class SpamTools
     public function hooks(): void
     {
         add_action('wp_ajax_' . self::TRY_ACTION, [$this, 'handle_try']);
+        add_action('wp_ajax_' . self::AI_ACTION, [$this, 'handle_ai']);
+    }
+
+    /**
+     * «Test the connection», and the last station of «Try a message». Reads service, key and model from the request:
+     * they need not be saved yet. An empty key means the saved one, but only for the service it was saved for.
+     */
+    public function handle_ai(): void
+    {
+        check_ajax_referer(self::AI_ACTION);
+        if (!current_user_can('manage_options')) {
+            wp_send_json_error(null, 403);
+        }
+
+        $post     = wp_unslash($_POST);
+        $str      = static fn(string $key): string => is_string($post[$key] ?? null) ? trim(sanitize_text_field($post[$key])) : '';
+        $provider = isset(AiClient::PROVIDERS[$str('provider')]) ? $str('provider') : '';
+        $saved    = AiCheck::provider();
+        if ($provider !== '' && $str('key') === '' && AiCheck::config_key() !== '' && $saved !== '' && $saved !== $provider) {
+            wp_send_json_success(['ok' => false, 'held' => false, 'text' => __('The key in wp-config.php belongs to the service that is saved now. Put the new key there, save this page, then test.', 'coco-form-lite')]);
+        }
+        $key = $str('key') ?: ($provider === $saved || AiCheck::config_key() !== '' ? AiCheck::key($provider) : AiCheck::connector_key($provider));
+        if ($provider === '' || $key === '') {
+            wp_send_json_success(['ok' => false, 'held' => false, 'text' => __('Choose a service and enter its key first.', 'coco-form-lite')]);
+        }
+
+        // The same way a visitor's words go: without the numbers and addresses in them, and not when there are too few.
+        $text = is_string($post['text'] ?? null) ? AiCheck::without_people(mb_substr(trim(sanitize_textarea_field($post['text'])), 0, 4000)) : '';
+        if ($text !== '' && mb_strlen($text) < AiCheck::MIN_TEXT) {
+            wp_send_json_success(['ok' => true, 'held' => false, 'text' => __('Is emailed. The AI is not asked: too little text.', 'coco-form-lite')]);
+        }
+
+        $result  = AiCheck::question('Contact', $text !== '' ? ['Message' => $text] : AiCheck::sample(), [], ['provider' => $provider, 'key' => $key, 'model' => $str('model')]);
+        $verdict = is_string($result['data']['verdict'] ?? null) ? strtolower($result['data']['verdict']) : '';
+        $answer  = AiCheck::words(['verdict' => $verdict, 'kind' => is_string($result['data']['kind'] ?? null) ? strtolower($result['data']['kind']) : '']);
+        $wrong   = match (true) {
+            !$result['ok'] && $result['error'] !== 'unusable'        => AiCheck::reason(['why' => $result['error'], 'status' => $result['status'], 'message' => $result['message']]),
+            !in_array($verdict, ['spam', 'unsure', 'real'], true)    => __('The service answers, but not in the form we need. Another model may help.', 'coco-form-lite'),
+            default                                                  => '',
+        };
+
+        // The saved service works: a pause has nothing to wait for any more.
+        $as_saved = $provider === $saved && $key === AiCheck::key($provider) && $str('model') === Settings::str('ai_model');
+        if ($wrong === '' && $as_saved) {
+            AiCheck::forget_state();
+        }
+
+        $held = $wrong === '' && $verdict === 'spam' && $str('mode') === 'hold';
+        wp_send_json_success(['ok' => $wrong === '', 'held' => $held, 'saved' => $as_saved, 'text' => match (true) {
+            /* translators: %s: seconds */
+            $text === ''         => $wrong !== '' ? $wrong : sprintf(__('Works. It answered in %s seconds.', 'coco-form-lite'), number_format_i18n($result['ms'] / 1000, 1)),
+            /* translators: %s: what is wrong with the AI service */
+            $wrong !== ''        => sprintf(__('Is emailed: the AI gave no answer. %s', 'coco-form-lite'), $wrong),
+            /* translators: %s: what the AI says, e.g. "Spam: advertising" */
+            $held                => sprintf(__('Goes to the Spam folder. The AI says: %s.', 'coco-form-lite'), $answer),
+            /* translators: %s: what the AI says, e.g. "A real message" */
+            default              => sprintf(__('Is emailed. The AI says: %s.', 'coco-form-lite'), $answer),
+        }]);
     }
 
     /* ============================================================

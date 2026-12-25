@@ -12,12 +12,14 @@ if (!defined('ABSPATH')) { exit; }
  * A held message is a normal entry with the post status `cfl_spam`. It is never mailed and the hooks other code uses
  * for a real submission do not run for it. «Not spam» puts it in the inbox, mails it once and runs those hooks then.
  *
- *   _cfl_spam_reason  the rule (forbidden_content, too_many_links, bot_name, disposable_email, recaptcha_low_score)
+ *   _cfl_spam_reason  the rule (forbidden_content, too_many_links, bot_name, disposable_email, recaptcha_low_score,
+ *                     seen_before, ai_spam)
  *                     or «manual», when a person moved it here
  *   _cfl_spam_detail  what the rule saw: the phrase, «7 > 0», the score
  *   _cfl_spam_asked   1 when the visitor was asked to correct the message instead of being thanked
  *   _cfl_spam_files   how many chosen files were not kept (only with _cfl_spam_asked)
  *   _cfl_spam_told    1 once the summary mail named it
+ *   _cfl_text_key     the transient that holds copies of its text (remember_text())
  *   _cfl_hooks_due    1 until the hooks of a real submission have run for it (Submit::send_stored())
  */
 final class SpamFolder
@@ -29,6 +31,9 @@ final class SpamFolder
 
     /** Messages written out in one summary mail; the rest is a number. */
     private const DIGEST_LINES = 20;
+
+    /** How long a text judged spam is recognised when it comes again. */
+    private const SEEN_FOR = 7 * DAY_IN_SECONDS;
 
     public function hooks(): void
     {
@@ -63,6 +68,7 @@ final class SpamFolder
         update_post_meta($entry_id, '_cfl_spam_told', '1'); // whoever moved it knows
         delete_post_meta($entry_id, '_cfl_spam_detail');
         delete_post_meta($entry_id, '_cfl_spam_asked');
+        self::remember_text($entry_id);
 
         return true;
     }
@@ -80,12 +86,89 @@ final class SpamFolder
         if (!self::move($entry_id, self::STATUS, 'private')) {
             return 'missing';
         }
+        $key = (string) get_post_meta($entry_id, '_cfl_text_key', true)
+            ?: self::text_key((int) get_post_meta($entry_id, '_cfl_form_id', true), (array) get_post_meta($entry_id, '_cfl_fields', true));
+        if ($key !== '') {
+            delete_transient($key);
+        }
         if (Submit::mail_state($entry_id) === 'unknown') {
             return 'unknown';
         }
         $result = (new Submit())->send_stored($entry_id);
 
         return $result === 'missing' ? 'busy' : $result;
+    }
+
+    /**
+     * Spam comes in waves: the same text from many addresses. Once the AI or a person called it spam, the next copies
+     * are held without asking anybody.
+     *
+     * @param array<string|int,mixed> $fields
+     */
+    public static function seen_before(int $form_id, array $fields): ?\WP_Error
+    {
+        $key = self::text_key($form_id, $fields);
+
+        return $key !== '' && get_transient($key) ? new \WP_Error('seen_before', '', ['hold' => true, 'detail' => '']) : null;
+    }
+
+    /**
+     * Remembers the text of an entry that was judged spam; the entry keeps the key, so «Not spam» can take it back.
+     * Not while the same text stands in the inbox: many visitors then send it, for example a sentence the page fills in.
+     */
+    public static function remember_text(int $entry_id): void
+    {
+        $form_id = (int) get_post_meta($entry_id, '_cfl_form_id', true);
+        $fields  = (array) get_post_meta($entry_id, '_cfl_fields', true);
+        $spec    = FreeText::spec($form_id);
+        $text    = self::free_text($fields, $spec);
+        $key     = self::text_key($form_id, $fields);
+        if ($key === '') {
+            return;
+        }
+
+        $inbox = get_posts([
+            'post_type'              => 'coco_form_entry',
+            'post_status'            => 'private',
+            'fields'                 => 'ids',
+            'numberposts'            => 200,
+            'orderby'                => 'ID',
+            'order'                  => 'DESC',
+            'update_post_term_cache' => false,
+            'meta_query'             => [['key' => '_cfl_form_id', 'value' => $form_id]],
+        ]);
+        update_meta_cache('post', $inbox);
+        foreach ($inbox as $id) {
+            if ((int) $id !== $entry_id && self::free_text((array) get_post_meta($id, '_cfl_fields', true), $spec) === $text) {
+                return;
+            }
+        }
+
+        update_post_meta($entry_id, '_cfl_text_key', $key);
+        set_transient($key, 1, self::SEEN_FOR);
+    }
+
+    /**
+     * Only what the visitor wrote freely, in the plain form of Phrases: a consent text, a choice or a hidden value is the
+     * same for everybody. '' when that is short («Please call me» is written by many) or stands in the form itself.
+     *
+     * @param array<string|int,mixed> $fields
+     */
+    private static function text_key(int $form_id, array $fields): string
+    {
+        $text = self::free_text($fields, FreeText::spec($form_id));
+        if (mb_strlen($text) < 40) {
+            return '';
+        }
+        $form = Phrases::plain(html_entity_decode((string) get_post_meta($form_id, '_cfl_form_html', true), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+
+        return str_contains($form, $text) ? '' : 'cfl_seen_' . md5($text);
+    }
+
+    /** @param array<string|int,mixed> $fields @param array<string,array<string,mixed>> $spec */
+    private static function free_text(array $fields, array $spec): string
+    {
+        return Phrases::plain(implode("\n", FreeText::of($fields, $spec)));
     }
 
     private static function move(int $entry_id, string $from, string $to): bool
@@ -125,6 +208,9 @@ final class SpamFolder
             /* translators: %s: the score and the threshold, e.g. "0.10 < 0.50" */
             'recaptcha_low_score' => sprintf(__('Low reCAPTCHA score (%s)', 'coco-form-lite'), $detail),
             'manual'              => __('Marked as spam by hand', 'coco-form-lite'),
+            'seen_before'         => __('The same text was judged spam before', 'coco-form-lite'),
+            /* translators: %s: what the AI says, e.g. "Spam: advertising" */
+            'ai_spam'             => $detail === '' ? __('AI check', 'coco-form-lite') : sprintf(__('AI check — %s', 'coco-form-lite'), AiCheck::kind($detail)),
             default               => __('Held as spam', 'coco-form-lite'),
         };
 

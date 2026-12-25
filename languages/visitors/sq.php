@@ -34,6 +34,10 @@ return [
         'Please use a permanent email address.' => 'Ju lutemi përdorni një adresë email-i të përhershme.',
         'Please remove the links from your message.' =>
             'Ju lutemi hiqni lidhjet (linqet) nga mesazhi juaj.',
+        'Please use at most %d link in your message.' =>
+            'Ju lutemi përdorni më së shumti %d lidhje (link) në mesazhin tuaj.',
+        'Please use at most %d links in your message.' =>
+            'Ju lutemi përdorni më së shumti %d lidhje (linqe) në mesazhin tuaj.',
         'Your message contains content we cannot accept.' =>
             'Mesazhi juaj ka përmbajtje që nuk mund ta pranojmë.',
         'Send' => 'Dërgo',
@@ -85,5 +89,8 @@ return [
             'Ngarkimi u ndërpre. Ju lutemi provoni përsëri.',
         'File uploads are not enabled for this site.' =>
             'Kjo faqe interneti nuk pranon skedarë.',
+        'We received your message' => 'E morëm mesazhin tuaj',
+        'Hello' => 'Përshëndetje',
+        'Thank you for your message. We have received it and will answer you soon.' => 'Faleminderit për mesazhin. E morëm dhe do t\'ju përgjigjemi së shpejti.',
     ],
 ];

@@ -34,6 +34,10 @@ return [
         'Please use a permanent email address.' => 'Please use a permanent email address.',
         'Please remove the links from your message.' =>
             'Please remove the links from your message.',
+        'Please use at most %d link in your message.' =>
+            'Please use at most %d link in your message.',
+        'Please use at most %d links in your message.' =>
+            'Please use at most %d links in your message.',
         'Your message contains content we cannot accept.' =>
             'Your message contains content we cannot accept.',
         'Send' => 'Send',
@@ -85,5 +89,8 @@ return [
             'The upload was interrupted. Please try again.',
         'File uploads are not enabled for this site.' =>
             'File uploads are not enabled for this site.',
+        'We received your message' => 'We received your message',
+        'Hello' => 'Hello',
+        'Thank you for your message. We have received it and will answer you soon.' => 'Thank you for your message. We have received it and will answer you soon.',
     ],
 ];

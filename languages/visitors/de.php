@@ -34,6 +34,10 @@ return [
         'Please use a permanent email address.' => 'Bitte verwenden Sie eine dauerhafte E-Mail-Adresse.',
         'Please remove the links from your message.' =>
             'Bitte entfernen Sie die Links aus Ihrer Nachricht.',
+        'Please use at most %d link in your message.' =>
+            'Bitte verwenden Sie höchstens %d Link in Ihrer Nachricht.',
+        'Please use at most %d links in your message.' =>
+            'Bitte verwenden Sie höchstens %d Links in Ihrer Nachricht.',
         'Your message contains content we cannot accept.' =>
             'Ihre Nachricht enthält Inhalte, die wir nicht annehmen können.',
         'Send' => 'Senden',
@@ -85,5 +89,8 @@ return [
             'Das Hochladen wurde unterbrochen. Bitte versuchen Sie es erneut.',
         'File uploads are not enabled for this site.' =>
             'Diese Website nimmt keine Dateien an.',
+        'We received your message' => 'Wir haben Ihre Nachricht erhalten',
+        'Hello' => 'Guten Tag',
+        'Thank you for your message. We have received it and will answer you soon.' => 'Vielen Dank für Ihre Nachricht. Wir haben sie erhalten und antworten Ihnen bald.',
     ],
 ];

@@ -209,10 +209,14 @@ final class AdminEntries {
                 echo '<td>' . esc_html((string)$form_id) . '</td>';
                 echo '<td>' . esc_html(get_the_date('Y-m-d H:i')) . '</td>';
                 echo '<td>' . esc_html($ip) . '</td>';
-                echo '<td>' . esc_html($folder === 'spam' ? SpamFolder::reason($id) : self::mail_state($id)) . '</td>';
+                $ai = $folder === 'spam' ? null : get_post_meta($id, AiCheck::META, true);
+                echo '<td>' . esc_html($folder === 'spam' ? SpamFolder::reason($id) : self::mail_state($id)) . (is_array($ai) && ($ai['verdict'] ?? '') === 'spam' ? '<br><span style="color:#8a4b00;">' . esc_html__('AI', 'coco-form-lite') . ' — ' . esc_html(AiCheck::words($ai)) . '</span>' : '') . '</td>';
                 echo '<td style="overflow-wrap:anywhere;">' . esc_html(implode(' | ', $preview)) . '</td>';
                 echo '<td><a href="' . esc_url($view_url) . '" class="button button-small">View Details</a>';
                 $quick = ['spam' => ['notspam', __('Not spam', 'coco-form-lite')], 'failed' => ['resend', __('Send again', 'coco-form-lite')], 'trash' => ['restore', __('Restore', 'coco-form-lite')]][$folder] ?? null;
+                if ($folder === 'inbox' && is_array($ai) && ($ai['verdict'] ?? '') === 'spam') {
+                    $quick = ['spam', __('Move to Spam', 'coco-form-lite')]; // the AI only marked it: a person agrees
+                }
                 if ($quick !== null && ($folder !== 'failed' || Submit::mail_state($id) === 'failed')) {
                     echo ' <button type="submit" name="cfl_one" value="' . esc_attr($quick[0] . ':' . $id) . '" class="button button-small">' . esc_html($quick[1]) . '</button>';
                 }
@@ -442,6 +446,10 @@ final class AdminEntries {
         if ($to) {
             echo '<tr><th>' . ($sent ? 'Sent To:' : 'Addressed To:') . '</th><td>' . esc_html(implode(', ', $to)) . '</td></tr>';
         }
+        $ai = AiCheck::words(get_post_meta($entry_id, AiCheck::META, true));
+        if ($ai !== '') {
+            echo '<tr><th>' . esc_html__('AI check:', 'coco-form-lite') . '</th><td>' . esc_html($ai) . '</td></tr>';
+        }
         echo '</tbody></table>';
         echo '</div>';
 
@@ -458,6 +466,10 @@ final class AdminEntries {
         }
         echo '</tbody></table>';
         echo '</div>';
+
+        if ($folder === 'spam') {
+            Suggestions::card($entry_id);
+        }
 
         // Uploaded files card (if any)
         if (!empty($uploaded_files)) {

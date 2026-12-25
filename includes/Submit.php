@@ -144,7 +144,18 @@ final class Submit
 
         try {
             // The holder may have finished between the first look and the claim.
-            return Security::earlier_result($form_id, $sid) ?? $this->deliver($form_id, $fields, $files, $ip, $raw, $sid, $held);
+            $earlier = Security::earlier_result($form_id, $sid);
+            if ($earlier !== null) {
+                return $earlier;
+            }
+
+            // What costs nothing found nothing. Now: the same text was judged spam before, and last the AI, which costs
+            // money and seconds: once per message, so only here, under the claim.
+            $held ??= SpamFolder::seen_before($form_id, $fields);
+            $ai     = $held === null ? AiCheck::look($form_id, $fields, $spec, $files) : null;
+            $held ??= AiCheck::hold($ai);
+
+            return $this->deliver($form_id, $fields, $files, $ip, $raw, $sid, $held, $ai);
         } finally {
             Security::release_submission($form_id, $sid, $claim);
         }
@@ -158,10 +169,11 @@ final class Submit
      * @param array<string,mixed>  $raw    Unslashed request body.
      * @param \WP_Error|null       $held   Why this goes to the Spam folder: stored, not mailed, and the hooks of a real
      *                                     submission do not run (a theme mails the visitor from cfl_after_submit).
+     * @param array<string,mixed>|null $ai What the AI said, for the entry.
      * @return array<string,mixed>
      * @throws SubmitRejected
      */
-    private function deliver(int $form_id, array $fields, array $files, string $ip, array $raw, string $sid, ?\WP_Error $held = null): array
+    private function deliver(int $form_id, array $fields, array $files, string $ip, array $raw, string $sid, ?\WP_Error $held = null, ?array $ai = null): array
     {
         if ($held === null) {
             /**
@@ -188,6 +200,9 @@ final class Submit
         // blocked the retry for five minutes.
         $lock     = '';
         $entry_id = $this->store_entry($form_id, $fields, $uploaded, $ip, (string) ($raw['_cfl_user_agent'] ?? ''), $held, $lock);
+        if ($ai !== null && $entry_id > 0) {
+            update_post_meta($entry_id, AiCheck::META, wp_slash($ai));
+        }
 
         if ($held !== null) {
             Security::release_submission($form_id, 'entry-' . $entry_id, $lock); // nothing is mailed here
@@ -199,6 +214,9 @@ final class Submit
             $payload = $this->accepted_payload($form_id, $entry_id); // the same answer as for a real message
             Security::remember_result($form_id, $sid, $payload);
             $this->remember_submission($form_id, $fields, $ip);
+            if ($held->get_error_code() === 'ai_spam') {
+                SpamFolder::remember_text($entry_id);
+            }
             SpamFolder::queue_digest();
             do_action('cfl_held_as_spam', $form_id, $entry_id, (string) $held->get_error_code());
 
@@ -224,6 +242,9 @@ final class Submit
         }
 
         do_action('cfl_after_submit', $form_id, $entry_id, $sent);
+        if ($sent) {
+            $this->reply_to_visitor($form_id, $entry_id, $fields);
+        }
 
         if ($entry_id <= 0 && !$sent) {
             // Neither stored nor sent: the message is lost unless the visitor sends it again. Say so.
@@ -364,6 +385,9 @@ final class Submit
             if ($hooks_due) {
                 do_action('cfl_after_submit', $form_id, $entry_id, $result['sent']);
             }
+            if ($result['sent']) {
+                $this->reply_to_visitor($form_id, $entry_id, $fields);
+            }
 
             return $result['sent'] ? 'sent' : 'failed';
         } finally {
@@ -371,8 +395,18 @@ final class Submit
         }
     }
 
-    /** The form's mail with example answers, to one address only. Nothing is stored and no hook of a submission runs. */
-    public function send_test(int $form_id, string $to): bool
+    /** Only when the owner has the message: «we received it» must be true. */
+    private function reply_to_visitor(int $form_id, int $entry_id, array $fields): void
+    {
+        try {
+            Mails::reply($form_id, $entry_id, $fields, $this->get_email_config($form_id, $fields)['from']);
+        } catch (\Throwable $e) { // the message is delivered: nothing here may change what the visitor reads
+            $this->log('reply to the visitor: ' . $e->getMessage());
+        }
+    }
+
+    /** One answer per field of the form, for a test and a preview. @return array<string,string> */
+    public static function example_fields(int $form_id, string $to): array
     {
         $fields = [];
         foreach (Validator::spec_for($form_id, (string) get_post_meta($form_id, '_cfl_form_html', true)) as $name => $rules) {
@@ -385,6 +419,13 @@ final class Submit
             };
         }
 
+        return $fields;
+    }
+
+    /** The form's mail with example answers, to one address only. Nothing is stored and no hook of a submission runs. */
+    public function send_test(int $form_id, string $to): bool
+    {
+        $fields = self::example_fields($form_id, $to);
         $only = static function (array $config) use ($to): array {
             /* translators: %s: the form's email subject */
             return ['to' => [$to], 'cc' => [], 'bcc' => [], 'subject' => sprintf(__('[Test] %s', 'coco-form-lite'), $config['subject'])] + $config;
@@ -706,16 +747,7 @@ final class Submit
             return ['sent' => false, 'to' => [], 'cc' => [], 'bcc' => [], 'reply_to' => null, 'invalid' => ['no-recipient']];
         }
 
-        $body = strtr($this->load_email_template(), [
-            '%%subject%%'     => esc_html($config['subject']),
-            '%%form_fields%%' => $this->build_form_fields_html($fields, $uploaded, $entry_id),
-            '%%site_url%%'    => esc_url(home_url('/')),
-            '%%site_name%%'   => esc_html((string) get_bloginfo('name')),
-            '%%visitor_ip%%'  => esc_html($ip !== '' ? $ip : __('Unknown', 'coco-form-lite')),
-            '%%entry_url%%'   => esc_url($entry_id > 0 ? self::entry_admin_url($entry_id) : AdminEntries::list_url('inbox')),
-            '%%date%%'        => esc_html((string) wp_date(get_option('date_format') . ' ' . get_option('time_format'))),
-        ]);
-
+        $body    = $this->email_body($form_id, $entry_id, $fields, $uploaded, $ip, $config['subject']);
         $body    = (string) apply_filters('cfl_email_body', $body, $form_id, $fields);
         $subject = (string) apply_filters('cfl_email_subject', $config['subject'], $form_id, $fields);
         $headers = $this->build_headers($config['from'], $config['cc'], $config['bcc'], $config['reply_to']);
@@ -742,6 +774,35 @@ final class Submit
             'reply_to' => $config['reply_to'],
             'invalid'  => $config['invalid_headers'],
         ];
+    }
+
+    /**
+     * In the look chosen for the form (Mails), else the template of before 1.7.0.
+     *
+     * @param array<string,string>|null $with A look that is not saved yet.
+     */
+    private function email_body(int $form_id, int $entry_id, array $fields, array $uploaded, string $ip, string $subject, ?array $with = null): string
+    {
+        $entry = $entry_id > 0 ? self::entry_admin_url($entry_id) : AdminEntries::list_url('inbox');
+
+        return Mails::owner($form_id, $fields, ['subject' => $subject, 'files' => $uploaded !== [] ? $this->build_uploaded_files_html($uploaded, $entry_id) : '', 'ip' => $ip, 'entry' => $entry], $with)
+            ?? strtr($this->load_email_template(), [
+                '%%subject%%'     => esc_html($subject),
+                '%%form_fields%%' => $this->build_form_fields_html($fields, $uploaded, $entry_id),
+                '%%site_url%%'    => esc_url(home_url('/')),
+                '%%site_name%%'   => esc_html((string) get_bloginfo('name')),
+                '%%visitor_ip%%'  => esc_html($ip !== '' ? $ip : __('Unknown', 'coco-form-lite')),
+                '%%entry_url%%'   => esc_url($entry),
+                '%%date%%'        => esc_html((string) wp_date(get_option('date_format') . ' ' . get_option('time_format'))),
+            ]);
+    }
+
+    /** @param array<string,string> $with Look and HTML on the screen. @return array{0:string,1:string} subject, HTML */
+    public function preview_mail(int $form_id, array $fields, array $with): array
+    {
+        $subject = $this->get_email_config($form_id, $fields)['subject'];
+
+        return [$subject, $this->email_body($form_id, 0, $fields, [], '203.0.113.7', $subject, $with)];
     }
 
     public function get_email_config(int $form_id, array $fields): array

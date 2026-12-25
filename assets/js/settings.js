@@ -86,19 +86,30 @@
         return field('forbidden_words').value.split(/\r?\n/).filter(function (l) { return l.trim(); }).length;
     }
 
+    // A saved key belongs to the service it was saved for.
+    var aiSaved = field('ai_provider').value;
+    function aiReady() {
+        var key = field('ai_key'), service = field('ai_provider').value;
+        return key.value.trim() !== '' || (key.dataset.saved === '1' && service === aiSaved) || cfg.aiKeys.indexOf(service) !== -1;
+    }
+
     function states() {
         var on = function (name) { return field(name).checked; };
         var number = function (name) { return parseInt(field(name).value, 10) || 0; };
         var phrases = lines(), links = field('max_links').value.trim(), secret = field('recaptcha_secret');
         var minute = number('rate_limit_per_minute'), hour = number('rate_limit_per_hour');
         var site = field('recaptcha_site_key').value.trim() !== '', hasSecret = secret.dataset.saved === '1' || secret.value.trim() !== '';
+        var ai = field('ai_provider').value, paused = cfg.aiPaused && ai === aiSaved && !field('ai_key').value.trim();
+        all('[data-ai-note]').forEach(function (note) { note.hidden = note.dataset.aiNote !== ai; });
+        field('ai_model').placeholder = ai ? field('ai_provider').selectedOptions[0].dataset.model : '';
         var rules = {
             pace: [on('rate_limit_enabled') && (minute || hour) > 0, minute ? put(t.perMinute, minute) : put(t.perHour, hour)],
             emails: [on('block_disposable_emails'), t.on],
             words: [phrases > 0, put(t.phrases, phrases)],
             names: [on('block_bot_names'), t.on],
             links: [links !== '', links === '0' ? t.noLinks : put(t.upTo, links), t.noLimit],
-            captcha: [site && hasSecret, put(t.from, field('recaptcha_threshold').value), site ? t.noSecret : t.off]
+            captcha: [site && hasSecret, put(t.from, field('recaptcha_threshold').value), site ? t.noSecret : t.off],
+            ai: [!cfg.aiOff && ai !== '' && aiReady() && !paused, field('ai_mode').value === 'hold' ? t.holds : t.notes, cfg.aiOff || !ai ? t.off : paused ? t.paused : t.noKey]
         };
         var count = 0, keys = Object.keys(rules);
         keys.forEach(function (key) {
@@ -113,6 +124,7 @@
         var texts = {
             spam: put(t.rules, count, keys.length),
             captcha: rules.captcha[0] ? t.on : rules.captcha[2],
+            ai: rules.ai[0] ? rules.ai[1] : rules.ai[2],
             look: style ? style.closest('label').querySelector('b').textContent : '',
             texts: t.languages,
             files: field('max_file_size').value + ' MB',
@@ -129,7 +141,7 @@
         stop.addEventListener('click', function () {
             var row = form.querySelector('.cfl-s-row[data-row="' + stop.parentNode.dataset.rule + '"]');
             show(row.closest('[data-panel]').dataset.panel);
-            row.querySelector('.cfl-s-control input, .cfl-s-control textarea').focus({ preventScroll: true });
+            row.querySelector('.cfl-s-control input, .cfl-s-control textarea, .cfl-s-control select').focus({ preventScroll: true });
             row.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
         });
     });
@@ -174,24 +186,104 @@
             .then(function (r) { return r.json(); })
             .then(function (r) {
                 if (!r || !r.success) throw 0;
-                if (r.data.empty) { $('cfl_try_result').textContent = r.data.text; $('cfl_try_text').focus(); } else travel(r.data.rule, r.data.text);
+                if (r.data.empty) { $('cfl_try_result').textContent = r.data.text; $('cfl_try_text').focus(); return; }
+                if (r.data.rule || cfg.aiOff || !field('ai_provider').value || !aiReady()) { travel(r.data.rule, r.data.text); return; }
+                return askAi($('cfl_try_text').value).then(function (ai) { travel(ai.held ? 'ai' : '', ai.text); }); // like the real way: last, and only what got through
             })
             .catch(function () { $('cfl_try_result').className = 'is-held'; $('cfl_try_result').textContent = t.tryError; })
             .finally(function () { button.disabled = false; });
+    });
+
+    function askAi(text) {
+        var data = new FormData();
+        data.set('action', 'cfl_test_ai');
+        data.set('_ajax_nonce', cfg.aiNonce);
+        data.set('provider', field('ai_provider').value);
+        data.set('key', field('ai_key').value);
+        data.set('model', field('ai_model').value.trim());
+        data.set('mode', field('ai_mode').value);
+        data.set('text', text);
+        return fetch(window.ajaxurl, { method: 'POST', body: data, credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (r) {
+                if (!r || !r.success) throw 0;
+                if (r.data.ok && r.data.saved && cfg.aiPaused) { // it works again: the server has ended the pause
+                    cfg.aiPaused = false;
+                    $('cfl-ai-paused').hidden = true;
+                    states();
+                }
+                return r.data;
+            });
+    }
+
+    $('cfl-ai-test').addEventListener('click', function (e) {
+        var button = e.currentTarget, out = $('cfl-ai-result');
+        button.disabled = true;
+        out.className = '';
+        out.textContent = t.testing;
+        askAi('')
+            .then(function (r) { out.className = r.ok ? 'is-good' : 'is-bad'; out.textContent = r.text; })
+            .catch(function () { out.className = 'is-bad'; out.textContent = t.tryError; })
+            .finally(function () { button.disabled = false; });
+    });
+
+    // A result belongs to what was tested.
+    ['ai_provider', 'ai_key', 'ai_model'].forEach(function (name) {
+        field(name).addEventListener('input', function () { $('cfl-ai-result').textContent = ''; });
     });
 
     var recommended = $('cfl-recommended');
     if (recommended && cfg.missing.length) {
         recommended.hidden = false;
         recommended.addEventListener('click', function () {
-            var area = field('forbidden_words'), have = area.value.split(/\r?\n/).map(function (l) { return l.trim().toLowerCase(); });
-            var add = cfg.missing.filter(function (w) { return have.indexOf(w.toLowerCase()) === -1; });
-            area.value = (area.value.trim() ? area.value.replace(/\s+$/, '') + '\n' : '') + add.join('\n');
             recommended.hidden = true;
-            $('cfl-recommended-done').textContent = put(t.added, add.length);
-            area.focus();
-            update();
+            $('cfl-recommended-done').textContent = put(t.added, addPhrases(cfg.missing));
+            field('forbidden_words').focus();
         });
+    }
+
+    // New lines from the spam the AI found. Asked after the page is there: the server counts through old messages.
+    function addPhrases(phrases) {
+        var area = field('forbidden_words'), have = area.value.split(/\r?\n/).map(function (l) { return l.trim().toLowerCase(); });
+        var add = phrases.filter(function (w) { return have.indexOf(w.toLowerCase()) === -1; });
+        area.value = (area.value.trim() ? area.value.replace(/\s+$/, '') + '\n' : '') + add.join('\n');
+        update();
+        return add.length;
+    }
+
+    var suggest = $('cfl-suggest');
+    if (cfg.suggest) {
+        var ask = new FormData();
+        ask.set('action', 'cfl_suggestions');
+        ask.set('_ajax_nonce', cfg.suggest);
+        fetch(window.ajaxurl, { method: 'POST', body: ask, credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (r) {
+                if (!r || !r.success || !r.data.length) return;
+                r.data.forEach(function (item) {
+                    var line = document.createElement('li'), text = document.createElement('div'), button = document.createElement('button');
+                    [['b', item.phrase], ['span', item.words], ['q', item.example]].forEach(function (part) {
+                        var node = document.createElement(part[0]);
+                        node.textContent = part[1];
+                        text.appendChild(node);
+                    });
+                    button.type = 'button';
+                    button.className = 'button';
+                    button.textContent = t.add;
+                    button.setAttribute('aria-label', put(t.addPhrase, item.phrase));
+                    button.addEventListener('click', function () {
+                        addPhrases([item.phrase]);
+                        line.hidden = true; // «Discard» brings it back
+                        var next = suggest.querySelector('li:not([hidden]) button');
+                        suggest.hidden = !next;
+                        (next || field('forbidden_words')).focus();
+                    });
+                    line.append(text, button);
+                    suggest.querySelector('ul').appendChild(line);
+                });
+                suggest.hidden = false;
+            })
+            .catch(function () { /* an offer, nothing more */ });
     }
 
     /* ---------------------------------------------------------------
@@ -246,6 +338,7 @@
         form.reset();
         window.cflLook.refresh();
         if (recommended && cfg.missing.length) { recommended.hidden = false; $('cfl-recommended-done').textContent = ''; }
+        all('li', suggest).forEach(function (line) { line.hidden = false; suggest.hidden = false; });
         clear();
         update();
     });

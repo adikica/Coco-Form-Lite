@@ -42,6 +42,11 @@ includes/
   SettingsPage.php        The settings screen; SpamTools.php answers «Try a message»
   Look.php                Styles and values of the site and of a form, and their controls
   Phrases.php             Finds a «Forbidden words» line in a text
+  AiCheck.php             The AI spam check: what is asked, what its answer means, the pause when it fails
+  Mails.php               The looks of the emails and the reply to the visitor; MailEditor.php shows them in the form
+  FreeText.php            What a visitor wrote freely, apart from choices and from who they are
+  AiClient.php            One question to one of five AI services, over HTTPS
+  Suggestions.php         New «Forbidden words» out of the spam a site got
   Language.php            What visitors read, in their language; languages/visitors/<code>.php
   Block.php               The block «Coco Form»
   AdminEntries.php        Entries: Inbox, Email failed, Spam, Trash; detail view, bulk actions, CSV/Excel/print export
@@ -56,8 +61,9 @@ templates/mail-template.html  Notification email
    subject, success message and redirect. Tick *Active*.
 2. **Embed** with the block «Coco Form» or `[coco_form id="ID"]`.
 3. **Submit** posts to `admin-ajax.php` and passes through, in order: nonce ->
-   honeypot -> signed timestamp -> rate limit -> field validation -> spam words ->
-   duplicate check -> reCAPTCHA -> uploads -> store -> mail. When that AJAX call is
+   honeypot -> signed timestamp -> rate limit -> field validation -> spam rules (address,
+   words, name, links) -> duplicate check -> reCAPTCHA -> a text judged spam in the last
+   7 days -> AI check (if on) -> uploads -> store -> mail. When that AJAX call is
    blocked, the browser sends the same form as a plain POST to the page itself (see
    «Changed in 1.3.0»).
 4. **Entries** are listed under *Coco Form Lite -> Entries*, with per-entry detail
@@ -84,6 +90,7 @@ direct POST to `admin-ajax.php` cannot bypass them.
 | --- | --- |
 | Protection | Forbidden words, links allowed, bot-style names, temporary email addresses, limits per IP address, the Spam folder's summary and lifetime, «Try a message». |
 | reCAPTCHA | Google's v3 keys and the score threshold. Empty keys switch it off; the other checks still run. |
+| AI | A last look at each message by an AI service, off by default. See «AI spam check». |
 | Look | Style None, Minimal or Modern and its values, messages next to the field. A form can differ. |
 | Texts | The plugin's own sentences to visitors, per language. |
 | Files | Largest file, allowed kinds, protected uploads. |
@@ -110,12 +117,14 @@ better answer.
 | `cfl_pre_submit_check` | filter | `$gate, $form_id, $fields` — return a `WP_Error` to reject |
 | `cfl_after_submit` | action | `$form_id, $entry_id, $sent` |
 | `cfl_held_as_spam` | action | `$form_id, $entry_id, $reason` — a message went to the Spam folder; the two submit actions do not run for it until «Not spam» |
+| `cfl_replies_per_hour` | filter | `int $most` — emails to visitors from the whole site in one hour (30) |
 | `cfl_email_body` | filter | `$html, $form_id, $fields` |
 | `cfl_email_subject` | filter | `$subject, $form_id, $fields` |
 | `cfl_email_template_paths` | filter | `string[] $paths` |
 | `cfl_allowed_form_html` | filter | `array $tags` |
 | `cfl_language` | filter | `array $data, $code` — name, send button, ready lists and sentences of a language |
 | `cfl_recaptcha_threshold` | filter | `float $threshold, $form_id` |
+| `cfl_ai_check` | filter | `bool $ask, $form_id` — `false` keeps the messages of that form away from the AI service |
 | `cfl_min_fill_seconds` | filter | `int $seconds, $form_id` |
 | `cfl_plain_post_fallback` | filter | `bool $enabled, $form_id` — `false` turns the plain-POST fallback off |
 | `cfl_plain_post_only` | filter | `bool $on, $form_id` — `true` sends that form without AJAX (default: the *Send without AJAX* setting); ignored while the fallback is off |
@@ -187,7 +196,75 @@ English. The plugin has files for `en it sq fr es de`; one file serves all its c
 right-hand sides. Keep `%s`, `%1$s`, `%2$d`: a sentence where one is missing is not used. The filter `cfl_language`
 (`$data, $code`) does the same from code. The admin screens are in English and translate with a normal `.po` file.
 
+## AI spam check
+
+Off until you choose a service under *Settings -> AI* and enter its key: Claude (Anthropic), ChatGPT
+(OpenAI), Gemini (Google), Mistral or DeepSeek. «Test the connection» tells at once whether it works.
+
+- **It is asked last and once per message.** Whatever the free rules stop never costs anything, nor does a
+  text that came before and was judged spam. At most as many messages a day as you allow.
+- **Only mark, or hold.** «Only mark it» emails every message and writes the AI's opinion next to the entry.
+  «Hold it» moves clear spam to the Spam folder. When the AI is not sure, the message is delivered.
+- **It never loses a message.** No credit, a wrong key, an outage, a slow or unreadable answer: the message is
+  delivered as without the check, after 5 seconds at most. A service that refuses is left alone for an hour, one email
+  goes to the address you set, and the check comes back by itself.
+- **It makes the free list stronger.** Phrases that stand in several spam messages and in none of your real ones are
+  offered under *Protection -> Forbidden words*, once there are 10 real messages to compare with. Spam is what is in the
+  Spam folder: with «Only mark it», move there what the AI marked rightly. Nothing is added without your click, and on the page of a held message
+  you can try any phrase first and see what it would have held.
+- **What leaves the site:** the questions, the message, the options the visitor chose, the form's name, the site's name and
+  address, and the kind of the attached files. A short answer in a text field (a name, a city, a date, in any language) is
+  replaced by a mark, phone, account and document numbers too, and of an email address only the part after the @ is sent. Not
+  sent: the IP address, files, hidden and password fields. What people write about themselves inside the message is sent.
+- **Where the key is:** `define( 'CFL_AI_KEY', '…' );` in `wp-config.php` (for the service that is saved), else the plugin's setting, else
+  *Settings -> Connectors* of WordPress 7.0+ (Claude, ChatGPT, Gemini). `WP_AI_SUPPORT` set to false switches the check off.
+- A form that asks for health or other private matters: switch it off there (form -> Email -> AI check).
+
+## Emails
+
+A form sends one email to its owner and, if you switch it on, one to the visitor.
+
+| | Where | Looks |
+| --- | --- | --- |
+| To the owner | form -> Email | As before, Letter, Card, Own HTML |
+| To the visitor | form -> After sending, off by default | Letter, Card, Own HTML |
+
+«Show the email» shows it with what is on the screen, «Send me a test» sends both. The card has the site's icon and the form's
+colour. Without a text of your own the visitor reads the standard one in the language of the page (after «Not spam»:
+of the site). An answer to it goes to the first address the form sends to.
+
+Marks in own HTML: `%%subject%%`, `%%name%%`, `%%site_name%%`, `%%site_url%%`, `%%date%%`; for the owner also `%%form_fields%%`,
+`%%entry_url%%`, `%%visitor_ip%%`; for the visitor also `%%text%%`.
+
+**The reply cannot be used against others.** Anybody can write a stranger's address into a form. So it goes out only for a
+message that passed every spam check and reached the owner (a held one: after «Not spam»), once per message, once an hour per
+form and address, 30 an hour from the whole site (filter `cfl_replies_per_hour`). It repeats nothing of the message, only a
+name that looks like one.
+
 ---
+
+## Changed in 1.7.0
+
+**Existing forms keep their email**, and nobody gets a reply until you switch it on.
+
+- **Two looks for the owner's email**, Letter and Card, or your own HTML, with a preview in the form.
+- **An email to the visitor**: «We received your message», in their language or in your words.
+
+## Changed in 1.6.0
+
+**Existing sites keep their behaviour:** the AI check is off until somebody chooses a service.
+
+- **AI spam check** with five services to choose from. See «AI spam check».
+- **The same spam from many addresses:** a text that you moved to Spam, or that the AI held, is held again for 7 days,
+  whoever sends it. «Not spam» ends that. This works without an AI service too.
+- **«Hold the next ones like this»** on the page of a held message: try a phrase, see how many spam and real messages
+  of the last 90 days have it, add it to «Forbidden words».
+- **A draft for your privacy policy** under Settings -> Privacy -> Policy Guide.
+
+| New reason in the Spam folder | What it means |
+| --- | --- |
+| `seen_before` | The same text was judged spam in the last 7 days |
+| `ai_spam` | The AI service is sure it is spam |
 
 ## Changed in 1.5.0
 

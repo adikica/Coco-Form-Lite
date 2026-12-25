@@ -26,6 +26,7 @@ final class Language
     public static function hooks(): void
     {
         add_filter('gettext_coco-form-lite', [self::class, 'translate'], 10, 2);
+        add_filter('ngettext_coco-form-lite', [self::class, 'translate_number'], 10, 4);
         add_action('switch_blog', static function (): void { self::$own = null; self::$files = []; });
     }
 
@@ -38,7 +39,7 @@ final class Language
         $text   = (string) $text;
         $locale = determine_locale();
         $own    = self::own($locale)[$text] ?? '';
-        if ($own !== '') {
+        if ($own !== '' && self::fits($text, $own)) {
             return $own;
         }
         if ((string) $translation !== $text) {
@@ -47,6 +48,20 @@ final class Language
         $file = (string) (self::file(self::code($locale))['texts'][$text] ?? '');
 
         return $file !== '' && self::fits($text, $file) ? $file : $text;
+    }
+
+    /**
+     * «1 link», «3 links». A language file has the two English sentences; a language with more forms than two needs a
+     * normal translation (.po/.mo), which counts before the file.
+     *
+     * @param mixed $translation
+     * @param mixed $single
+     * @param mixed $plural
+     * @param mixed $number
+     */
+    public static function translate_number($translation, $single, $plural, $number): string
+    {
+        return self::translate($translation, (int) $number === 1 ? $single : $plural);
     }
 
     /** fr_CA → fr */
@@ -86,6 +101,7 @@ final class Language
                     $data          = $more + $data;
                 }
             }
+            self::$files[$code] = $data; // a callback that translates something itself comes back here
             /** Change or add a language from code: the array of a language file, and its code (fr). */
             self::$files[$code] = (array) apply_filters('cfl_language', $data, $code);
         }

@@ -80,6 +80,7 @@ final class FormEditor
         wp_localize_script('cfl-form-editor', 'cflEditor', [
             'formId'     => $post->ID,
             'previewUrl' => add_query_arg([self::PREVIEW => $post->ID, '_wpnonce' => wp_create_nonce(self::PREVIEW . $post->ID)], home_url('/')),
+            'mailNonce'  => wp_create_nonce(MailEditor::PREVIEW_ACTION),
             'testNonce'  => wp_create_nonce(self::TEST_ACTION),
             'adminEmail' => (string) get_option('admin_email'),
             'siteHost'   => preg_replace('/^www\./', '', (string) wp_parse_url(home_url(), PHP_URL_HOST)),
@@ -179,9 +180,16 @@ final class FormEditor
         ));
         $this->text('reply_to_field', __('Reply goes to the address in the field', 'coco-form-lite'), $meta('_cfl_reply_to_field'), __('The field\'s name, for example email. Empty: the first email field of the form.', 'coco-form-lite'));
         echo '<div class="cfl-row"><span class="cfl-label">' . esc_html__('Files', 'coco-form-lite') . '</span><label><input type="checkbox" name="attach_uploads" value="1" ' . checked('1', $meta('_cfl_attach_uploads'), false) . '> ' . esc_html__('Attach the visitor\'s files to the email', 'coco-form-lite') . '</label></div>';
-        echo '<div class="cfl-row"><label class="cfl-label" for="cfl-test-to">' . esc_html__('Send me a test', 'coco-form-lite') . '</label><div><input type="email" id="cfl-test-to" value="' . esc_attr(wp_get_current_user()->user_email) . '" class="regular-text"> '
-            . '<button type="button" class="button" id="cfl-test-send">' . esc_html__('Send the test', 'coco-form-lite') . '</button> <span id="cfl-test-result" role="status" aria-live="polite"></span>'
-            . '<p class="description">' . esc_html__('Sends the saved form\'s email with example answers to this address only. Nothing is stored.', 'coco-form-lite') . '</p></div></div>';
+        if (AiCheck::provider() !== '') {
+            echo '<div class="cfl-row"><span class="cfl-label">' . esc_html__('AI check', 'coco-form-lite') . '</span><div><input type="hidden" name="ai_shown" value="1"><label><input type="checkbox" name="ai_check" value="1" ' . checked($meta(AiCheck::META_OFF) !== '1', true, false) . '> ' . esc_html__('Messages of this form are read by the AI service too', 'coco-form-lite') . '</label>'
+                . '<p class="description">' . esc_html__('Switch it off for a form that asks for health or other private matters.', 'coco-form-lite') . '</p></div></div>';
+        }
+        if (current_user_can('manage_options')) { // an editor may change the form, but not send mail from here (handle_test)
+            echo '<div class="cfl-row"><label class="cfl-label" for="cfl-test-to">' . esc_html__('Send me a test', 'coco-form-lite') . '</label><div><input type="email" id="cfl-test-to" value="' . esc_attr(wp_get_current_user()->user_email) . '" class="regular-text"> '
+                . '<button type="button" class="button" id="cfl-test-send">' . esc_html__('Send the test', 'coco-form-lite') . '</button> <span id="cfl-test-result" role="status" aria-live="polite"></span>'
+                . '<p class="description">' . esc_html__('Sends the saved form\'s email with example answers to this address only. Nothing is stored.', 'coco-form-lite') . '</p></div></div>';
+        }
+        MailEditor::owner_controls($meta, $meta('_cfl_form_html') === '');
         echo '<details class="cfl-more"><summary>' . esc_html__('More about the email', 'coco-form-lite') . '</summary>';
         $this->text('email_cc', __('Copy to (Cc)', 'coco-form-lite'), $meta('_cfl_email_cc'));
         $this->text('email_bcc', __('Hidden copy to (Bcc)', 'coco-form-lite'), $meta('_cfl_email_bcc'));
@@ -199,6 +207,7 @@ final class FormEditor
         $this->panel_open('after', $tabs['after']);
         $this->text('success_message', __('Message the visitor sees', 'coco-form-lite'), $meta('_cfl_success_message'), '', 'text', __('Thank you — your message has been sent.', 'coco-form-lite'));
         $this->text('redirect_to', __('Or open another page', 'coco-form-lite'), $meta('_cfl_redirect_to'), __('Full address, for example of a thank-you page. Empty: the message is shown in place.', 'coco-form-lite'), 'url');
+        MailEditor::reply_controls($meta);
         $this->panel_close();
 
         /* ---- HTML ---- */
@@ -268,10 +277,15 @@ final class FormEditor
         $put('_cfl_is_active', isset($in['is_active']) ? '1' : '0');
         $put('_cfl_attach_uploads', isset($in['attach_uploads']) ? '1' : '0');
         $put('_cfl_display', $str('display') === 'popup' ? 'popup' : 'page');
+        if (isset($in['ai_shown'])) { // the switch is on the screen only while a service is chosen
+            isset($in['ai_check']) ? delete_post_meta($post_id, AiCheck::META_OFF) : $put(AiCheck::META_OFF, '1');
+        }
         if (isset($in['look_style'])) {
             $own = Look::own_from($in);
             $own === [] ? delete_post_meta($post_id, Look::META) : $put(Look::META, $own);
         }
+
+        MailEditor::save($post_id, $in, $put);
 
         $cc  = AdminMenu::normalize_email_list($str('email_cc'));
         $bcc = AdminMenu::normalize_email_list($str('email_bcc'));
@@ -353,7 +367,12 @@ final class FormEditor
         $why = '';
         $see = static function (\WP_Error $error) use (&$why): void { $why = $error->get_error_message(); };
         add_action('wp_mail_failed', $see);
-        $sent = (new Submit())->send_test($id, $to);
+        $submit = new Submit();
+        $sent   = $submit->send_test($id, $to);
+        if ($sent && get_post_meta($id, Mails::META['reply_on'], true) === '1') { // both, as a visitor's message sends them
+            $fields = Submit::example_fields($id, $to);
+            $sent   = Mails::send_reply($id, $fields, $to, $submit->get_email_config($id, $fields)['from']);
+        }
         remove_action('wp_mail_failed', $see);
 
         if (!$sent) {

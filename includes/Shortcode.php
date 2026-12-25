@@ -142,7 +142,7 @@ final class Shortcode
             . '<dialog class="cfl-popup"' . $look['style'] . ' id="' . esc_attr($uid) . '" data-cfl-popup="' . esc_attr((string) $id) . '" aria-label="' . esc_attr($name) . '" closedby="any">'
             . '<button type="button" class="cfl-close" command="close" commandfor="' . esc_attr($uid) . '" aria-label="' . esc_attr__('Close', 'coco-form-lite') . '"><span aria-hidden="true">&times;</span></button>'
             . $form
-            . '</dialog>' . (array_sum(self::$popups) > 1 ? '' : '<noscript><style>.cfl-open,.cfl-close{display:none}dialog.cfl-popup{display:block;position:static;margin:0;max-width:none;width:auto;max-height:none}</style></noscript>');
+            . '</dialog>' . (array_sum(self::$popups) > 1 ? '' : '<noscript><style>.cfl-open,.cfl-popup .cfl-close{display:none!important}dialog.cfl-popup[data-cfl-popup]{display:block;position:static;margin:0;max-width:none;width:auto;max-height:none;opacity:1;translate:none;box-shadow:none}</style></noscript>');
     }
 
     private function markup(int $id, array $form_data, bool $popup = false): string

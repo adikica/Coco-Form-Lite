@@ -40,6 +40,15 @@ final class Settings
             'spam_digest'             => '1',  // a mail a day at most, and only when something was held
             'spam_retention_days'     => '30', // the Spam folder empties itself; 0 keeps it
 
+            // AI: the last check, see AiCheck. Off until a service is chosen
+            'ai_provider'             => '',
+            'ai_key'                  => '',
+            'ai_model'                => '',     // '' = the standard one of AiClient::PROVIDERS
+            'ai_mode'                 => 'note', // note: only written on the entry; hold: a clear «spam» goes to the Spam folder
+            'ai_business'             => '',     // one line about the business, for the AI
+            'ai_daily_max'            => '300',
+            'ai_mail'                 => '',     // who hears that the service refuses; '' = the site's admin address
+
             // Uploads
             'max_file_size'           => '5',
             'allowed_file_types'      => 'jpg,jpeg,png,gif,webp,pdf,doc,docx,txt',
@@ -225,7 +234,7 @@ final class Settings
     public static function count_links(string $text): int
     {
         $count = 0;
-        foreach (preg_split('/\s+/u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $word) {
+        foreach (preg_split('/\s+/u', Phrases::whole($text), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $word) {
             if (stripos($word, '://') !== false) {
                 $count += (int) preg_match_all('~(?:https?|ftp)://~i', $word); // a,b joined without a space: two
                 continue;
@@ -270,7 +279,7 @@ final class Settings
             if ($type !== 'text') {
                 continue;
             }
-            $value = trim($value);
+            $value = trim(Phrases::whole($value));
             $core  = rtrim($value, '.');
             if ($value !== '' && mb_strlen($core) <= 1 && !preg_match('/[\p{Han}\p{Hangul}\p{Hiragana}\p{Katakana}]/u', $core)) {
                 return 'short';

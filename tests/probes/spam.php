@@ -39,6 +39,8 @@ $base = get_option( 'coco_form_lite_settings' ); settings( array( 'recaptcha_sec
 [ $r ] = submit( $f, msg() ); check( 'no token: refused, nothing stored', $r === 'recaptcha_missing' && count( entries() ) === $n + 1, $r );
 $success = false; [ $r ] = submit( $f, msg( array( 'recaptcha_token' => 't', 'message' => 'casino bonus x' ) ) ); check( 'bad token plus phrase: refused, nothing stored', $r === 'recaptcha_failed' && count( entries() ) === $n + 1, $r );
 // The three rules that ask the visitor to correct something keep a copy, but only for a visitor reCAPTCHA let through.
+check( 'a broken byte hides neither a link nor a bot name', Settings::count_links( "\xFF see https://smallpdf.com/x" ) === 1 && Settings::bot_name_problem( array( 'first_name' => "\xFF KevinexhabNH" ), array() ) === 'pattern', Settings::count_links( "\xFF see https://smallpdf.com/x" ) . Settings::bot_name_problem( array( 'first_name' => "\xFF KevinexhabNH" ), array() ) );
+[ $r ] = submit( $f, msg( array( 'message' => "\xFF casino bonus" ) ) ); echo "  (a broken byte in a real submission: $r)\n";
 $ask = array( 'too_many_links' => array( 'message' => 'proof https://smallpdf.com/captcha' ), 'bot_name' => array( 'first_name' => 'R' ), 'disposable_email' => array( 'email' => 'x@10minutemail.com' ) );
 $all = settings( array( 'recaptcha_secret' => 's', 'max_links' => '0', 'block_bot_names' => '1', 'block_disposable_emails' => '1' ) + $base ); wp_unschedule_hook( SpamFolder::CRON_DIGEST ); $n = count( entries() );
 foreach ( $ask as $rule => $over ) {

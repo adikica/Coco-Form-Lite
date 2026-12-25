@@ -27,6 +27,30 @@ final class Retention
 
         add_filter('wp_privacy_personal_data_exporters', [self::class, 'register_exporter']);
         add_filter('wp_privacy_personal_data_erasers',   [self::class, 'register_eraser']);
+        add_action('admin_init', [self::class, 'privacy_text']);
+    }
+
+    /** A draft for the site's privacy policy (Settings → Privacy → Policy Guide): WordPress tells the owner when it changes. */
+    public static function privacy_text(): void
+    {
+        if (!function_exists('wp_add_privacy_policy_content')) {
+            return;
+        }
+
+        $days = Settings::int('retention_days');
+        $text = '<p>' . __('When you send a form, we store what you write, the files you add, the time and your IP address on this website, and send them to us by email.', 'coco-form-lite') . ' '
+            . ($days > 0
+                /* translators: %d: number of days */
+                ? sprintf(_n('We delete them from the website after %d day.', 'We delete them from the website after %d days.', $days, 'coco-form-lite'), $days)
+                : __('They stay there until we delete them.', 'coco-form-lite')) . '</p>';
+        if (AiCheck::provider() !== '') {
+            $text .= '<p>' . sprintf(
+                /* translators: %s: name of an AI service, e.g. "Claude (Anthropic)" */
+                __('To keep spam out, the text of a message and the options you choose are also read by the AI service %s. Short answers such as your name, phone number or address, the first part of email addresses, your IP address and your files are not sent. What you write about yourself inside the message is sent with it. A message taken for spam is kept, and a person can still read it.', 'coco-form-lite'),
+                esc_html(AiClient::PROVIDERS[AiCheck::provider()]['name'])
+            ) . '</p>';
+        }
+        wp_add_privacy_policy_content('Coco Form Lite', $text);
     }
 
     /* ============================================================
