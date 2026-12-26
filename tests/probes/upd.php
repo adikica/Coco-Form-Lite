@@ -1,0 +1,14 @@
+<?php
+// step=1 on the old version: a form, settings, two messages and a picture of all that is stored. step=2 after the files of the new one, and one request of wp-admin: the same?
+include __DIR__ . '/lib.inc'; global $wpdb;
+$shot = function () use ( $wpdb ) { wp_cache_flush(); return array( 'posts' => $wpdb->get_results( "SELECT * FROM $wpdb->posts WHERE post_type LIKE 'coco_%' ORDER BY ID", ARRAY_A ), 'meta' => $wpdb->get_results( "SELECT m.* FROM $wpdb->postmeta m JOIN $wpdb->posts p ON p.ID = m.post_id WHERE p.post_type LIKE 'coco_%' ORDER BY m.meta_id", ARRAY_A ), 'options' => $wpdb->get_results( "SELECT option_name, option_value FROM $wpdb->options WHERE option_name LIKE 'coco_form%' AND option_name <> 'coco_form_lite_db_version' ORDER BY option_name", ARRAY_A ) ); };
+$same = fn( string $h ) => preg_replace( array( '/post=\d+/', '/\d{1,2}:\d{2}(:\d{2})?( [ap]m)?/', '/entry_id=\d+/', '/#\d+/' ), 'N', $h );
+if ( ( $_GET['step'] ?? '' ) === '1' ) {
+	wipe(); settings( array( 'forbidden_words' => 'casino bonus' ) ); $f = form(); submit( $f, msg( array( 'message' => 'First message about two windows' ) ) ); $m = mails(); submit( $f, msg( array( 'message' => 'casino bonus for you' ) ) );
+	update_option( 'upd_state', array( 'f' => $f, 'mail' => end( $m ), 'shot' => $shot() ), false ); check( 'on the old version: one sent, one held', count( entries( 'private' ) ) === 1 && count( entries( 'cfl_spam' ) ) === 1, CocoFormLite\VERSION ); done(); return;
+}
+$old = get_option( 'upd_state' ); $f = $old['f']; $now = $shot(); check( 'version stored', get_option( 'coco_form_lite_db_version' ) === CocoFormLite\VERSION );
+foreach ( array( 'posts', 'meta', 'options' ) as $k ) { check( "$k: not one value changed (" . count( $now[ $k ] ) . ' rows)', $now[ $k ] === $old['shot'][ $k ] && $now[ $k ] !== array(), json_encode( array_udiff( $now[ $k ], $old['shot'][ $k ], fn( $a, $b ) => strcmp( json_encode( $a ), json_encode( $b ) ) ) ) ); }
+$n = count( mails() ); $GLOBALS['wpdb']->query( "DELETE FROM $wpdb->options WHERE option_name LIKE '%transient%cfl_%'" ); wp_cache_flush(); $e = entries( 'private' ); wp_delete_post( $e[0]->ID, true ); submit( $f, msg( array( 'message' => 'First message about two windows' ) ) ); $new = array_slice( mails(), $n );
+check( 'the same message: one mail, letter by letter the one of before', count( $new ) === 1 && $same( $new[0]['message'] ) === $same( $old['mail']['message'] ) && $new[0]['headers'] === $old['mail']['headers'] && $new[0]['subject'] === $old['mail']['subject'], json_encode( array( count( $new ), $new[0]['headers'] ?? '', $old['mail']['headers'] ) ) );
+$n = count( mails() ); $h = entries( 'cfl_spam' ); CocoFormLite\SpamFolder::release( $h[0]->ID ); check( '«Not spam»: one mail, to the owner', count( mails() ) === $n + 1 ); done();

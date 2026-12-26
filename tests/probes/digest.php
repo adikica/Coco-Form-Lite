@@ -1,0 +1,26 @@
+<?php
+include __DIR__ . '/lib.inc';
+use CocoFormLite\Retention; use CocoFormLite\SpamFolder; use CocoFormLite\Settings;
+$q = fn() => wp_next_scheduled( SpamFolder::CRON_DIGEST ); $clear = fn() => wp_unschedule_hook( SpamFolder::CRON_DIGEST );
+wipe(); $clear(); settings( array( 'forbidden_words' => 'casino bonus' ) ); $a = form(); $b = form( '', array( '_cfl_email_to' => 'other@example.com' ) );
+SpamFolder::send_digest(); check( 'nothing held: no mail', mails() === array() );
+submit( $a, msg( array( 'first_name' => 'Eve <b>x</b> www.evil.com', 'message' => 'casino bonus <script>alert(1)</script> visit https://evil.example/x or evil.com now & win' ) ) ); for ( $i = 0; $i < 22; $i++ ) { submit( $a, msg( array( 'message' => "casino bonus number $i" ) ) ); } submit( $b, msg( array( 'message' => 'casino bonus for b' ) ) );
+$hand = submit( $a, msg() )[2]['entry_id']; SpamFolder::mark( $hand ); delete_option( 'probe_mails' ); $clear();
+update_option( 'probe_mail_fails', 1 ); SpamFolder::send_digest(); check( 'mail fails: tried again tomorrow', (bool) $q() ); delete_option( 'probe_mail_fails' ); delete_option( 'probe_mails' ); $clear();
+SpamFolder::send_digest(); $m = mails(); $first = array_values( array_filter( $m, fn( $x ) => $x['to'] === array( 'client@example.com' ) ) )[0] ?? array( 'message' => '', 'subject' => '' ); $html = $first['message'];
+check( 'one mail per recipient', count( $m ) === 2 ); check( 'subject counts, hand-marked left out', str_starts_with( $first['subject'], '23 messages in the Spam folder' ), $first['subject'] );
+check( '20 written out, the rest counted', substr_count( $html, '>Open</a>' ) === 20 && str_contains( $html, 'And 3 more' ) );
+check( 'the rest has a link to the Spam folder', str_contains( $html, 'page=coco-form-lite-entries&#038;folder=spam"' ), substr( $html, -500 ) );
+check( 'no more mail the second time, nothing planned', ( function () { delete_option( 'probe_mails' ); SpamFolder::send_digest(); return mails() === array(); } )() && ! $q() );
+wipe(); [ $r ] = submit( $a, msg( array( 'first_name' => 'Eve <b>x</b> www.evil.com', 'message' => 'Second casino bonus <script>alert(1)</script> visit https://evil.example/x or evil.com now & win' ) ) ); check( 'the hostile message is held', $r === 'accepted', $r ); SpamFolder::send_digest(); $html = mails()[0]['message'] ?? '';
+check( 'spammer links and tags are out, only our own link is in', ! str_contains( $html, 'evil' ) && ! str_contains( $html, '<script' ) && substr_count( $html, 'href=' ) === 1 && str_contains( $html, '[link]' ) && str_contains( $html, 'ana@example.al' ), $html );
+wipe(); $clear(); settings( array( 'forbidden_words' => 'casino bonus', 'spam_digest' => '0' ) ); submit( $a, msg( array( 'message' => 'casino bonus off' ) ) ); SpamFolder::send_digest(); check( 'switched off: no mail, nothing planned', mails() === array() && ! $q() );
+settings( array( 'forbidden_words' => 'casino bonus' ) ); $clear(); Retention::prune(); check( 'the daily cleanup plans a summary that got lost', (bool) $q() ); $clear();
+echo "-- cleanup\n"; wipe(); $mk = function ( $st, $days ) { $d = gmdate( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS ); $id = wp_insert_post( array( 'post_type' => 'coco_form_entry', 'post_status' => $st, 'post_title' => 'x', 'post_date' => $d, 'post_date_gmt' => $d ) ); add_post_meta( $id, '_cfl_fields', array( 'email' => 'z@example.al' ) ); return $id; };
+settings( array() ); $old = $mk( 'cfl_spam', 31 ); $new = $mk( 'cfl_spam', 29 ); $inbox = $mk( 'private', 400 ); Retention::prune(); check( 'spam older than 30 days goes; younger spam and the old inbox stay', ! get_post( $old ) && get_post( $new ) && get_post( $inbox ) );
+settings( array( 'spam_retention_days' => '0' ) ); $o = $mk( 'cfl_spam', 900 ); Retention::prune(); check( '0 keeps spam', (bool) get_post( $o ) ); Retention::reschedule(); check( 'nothing to clean: no daily job', ! wp_next_scheduled( 'cfl_prune_entries' ) );
+settings( array( 'retention_days' => '10' ) ); Retention::prune(); check( 'the general limit also covers spam when it is shorter', ! get_post( $new ) && ! get_post( $inbox ) && ! get_post( $o ) );
+settings( array() ); $s1 = $mk( 'cfl_spam', 1 ); $out = Retention::export( 'z@example.al' ); check( 'personal data export includes held messages', count( $out['data'] ) === 1 && $out['done'] );
+add_filter( 'pre_delete_post', $no = fn( $v, $p ) => $p->ID === $s1 ? false : $v, 10, 2 ); $s2 = $mk( 'private', 1 ); $e = Retention::erase( 'z@example.al' ); check( 'erase: one refuses to go: says so, ends, the other is gone', $e['done'] && $e['items_removed'] && $e['items_retained'] && $e['messages'] && ! get_post( $s2 ), json_encode( $e ) ); remove_filter( 'pre_delete_post', $no );
+$e = Retention::erase( 'z@example.al' ); check( 'erase removes held messages too', ! get_post( $s1 ) && ! $e['items_retained'] );
+$dup = form( '<input name="zip" pattern="\d{4}">' ); wipe(); $clear(); wp_unschedule_hook( 'cfl_prune_entries' ); done();

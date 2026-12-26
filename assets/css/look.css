@@ -1,0 +1,84 @@
+/** Coco Form Lite: the look controls, in Settings → Look and in a form's «Look» tab. */
+
+.cfl-look-set { --l-accent: var(--wp-admin-theme-color, #3858e9); --l-ink: #1d2327; --l-soft: #50575e; container-type: inline-size; }
+.cfl-look-set [hidden] { display: none !important; }
+.cfl-look-set, .cfl-look-set * { box-sizing: border-box; }
+.cfl-look-set p { margin: 0; }
+
+.cfl-look-row { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; padding: 14px 0; }
+.cfl-look-row + .cfl-look-row { border-top: 1px solid #f0f0f1; }
+.cfl-look-row.is-wide { display: block; }
+.cfl-look-text { flex: 1 1 130px; }
+.cfl-look-text b { color: var(--l-ink); font-size: 14px; font-weight: 600; line-height: 1.5; }
+.cfl-look-text p { color: var(--l-soft); font-size: 13px; line-height: 1.5; }
+.cfl-look-reset { margin-left: 10px; padding: 1px 8px; border: 0; border-radius: 10px; background: #e6ebff; color: #1d35b4; font-size: 12px; line-height: 1.6; cursor: pointer; }
+.cfl-look-reset::before { content: "↺ "; }
+.cfl-look-reset:hover { background: #d3dbff; }
+.cfl-look-set :is(button, select, input):focus-visible { outline: 2px solid var(--l-accent); outline-offset: 2px; box-shadow: none; }
+
+.cfl-look-control { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: flex-end; max-width: 360px; }
+.is-wide > .cfl-look-control { display: block; max-width: none; margin-top: 8px; }
+.cfl-look-control :is(select, input[type=text]) { min-height: 40px; max-width: 220px; margin: 0; border-radius: 8px; font-size: 14px; }
+.cfl-look-control input[type=color] { width: 56px; height: 40px; margin: 0; padding: 4px; border: 1px solid #949494; border-radius: 8px; background: #fff; cursor: pointer; }
+.cfl-look-control input[type=range] { width: 180px; margin: 0; accent-color: var(--l-accent); cursor: pointer; }
+.cfl-look-control output { min-width: 40px; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.cfl-look-palette { display: flex; flex-wrap: wrap; gap: 8px; }
+.cfl-look-palette button { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .25); cursor: pointer; }
+.cfl-look-palette button[aria-pressed="true"] { outline: 2px solid var(--l-accent); outline-offset: 2px; }
+
+/* ---- One of a few ---- */
+
+.cfl-look-seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 10px; background: #ebecee; }
+.cfl-look-seg label { position: relative; cursor: pointer; }
+.cfl-look-seg input[type=radio] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.cfl-look-seg span { display: block; padding: 7px 12px; border-radius: 7px; color: var(--l-ink); font-size: 13px; line-height: 20px; }
+.cfl-look-seg label:hover span { background: rgb(255 255 255 / .6); }
+.cfl-look-seg input:checked + span { background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .2); font-weight: 600; }
+.cfl-look-seg input:focus-visible + span { outline: 2px solid var(--l-accent); outline-offset: 1px; }
+
+/* ---- Cards with a drawing ---- */
+
+.cfl-look-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 12px; margin-top: 4px; }
+.cfl-look-card { position: relative; display: grid; align-content: start; gap: 4px; padding: 10px 10px 14px; border-radius: 10px; box-shadow: 0 0 0 1px #b8bcc2; cursor: pointer; }
+.cfl-look-card:hover { box-shadow: 0 0 0 1px var(--l-ink); }
+.cfl-look-card:has(:checked) { box-shadow: 0 0 0 2px var(--l-accent); }
+.cfl-look-card:has(:focus-visible) { outline: 2px solid var(--l-accent); outline-offset: 4px; }
+.cfl-look-card input[type=radio] { position: absolute; opacity: 0; }
+.cfl-look-card b { margin-top: 6px; color: var(--l-ink); font-size: 14px; font-weight: 600; }
+.cfl-look-card > span:last-child { color: var(--l-soft); font-size: 12px; line-height: 1.5; }
+
+.cfl-look-art { display: grid; align-content: center; gap: 7px; height: 88px; padding: 0 16px; border-radius: 6px; background: #f0f0f1; }
+.cfl-look-art i { position: relative; height: 14px; border: 1px solid #787c82; background: #fff; }
+.is-none .cfl-look-art i { height: 12px; border-style: dashed; background: none; }
+.cfl-look-art i:last-child { width: 44%; }
+.is-minimal .cfl-look-art i { border-radius: 2px; }
+.is-minimal .cfl-look-art i:last-child { background: #50575e; border-color: #50575e; }
+.is-modern .cfl-look-art { background: linear-gradient(#fff, #fff) center / calc(100% - 16px) calc(100% - 14px) no-repeat, #e2e7f2; }
+.is-modern .cfl-look-art i { border-color: #a7aebb; border-radius: 4px; }
+.is-modern .cfl-look-art i:last-child { width: 100%; border-color: var(--l-accent); background: var(--l-accent); }
+
+/* A field, and the short dark bar is its label */
+:is(.is-top, .is-inside, .is-notch, .is-border) .cfl-look-art i:nth-child(n+2) { display: none; }
+:is(.is-top, .is-inside, .is-notch, .is-border) .cfl-look-art i { width: 100%; height: 30px; border-radius: 4px; }
+:is(.is-top, .is-inside, .is-notch, .is-border) .cfl-look-art i::before { content: ""; position: absolute; left: 9px; width: 42%; height: 6px; border-radius: 3px; background: #2c3338; }
+.is-top .cfl-look-art { padding-top: 14px; }
+.cfl-look-card.is-top .cfl-look-art i::before { top: -14px; left: 0; }
+.cfl-look-card.is-inside .cfl-look-art i::before { top: 5px; width: 30%; height: 4px; }
+.cfl-look-card.is-notch .cfl-look-art i::before { top: -4px; width: 34%; height: 5px; box-shadow: 0 0 0 4px #f0f0f1; }
+/* Where the moving label starts */
+.cfl-look-card:is(.is-inside, .is-notch) .cfl-look-art i::after { content: ""; position: absolute; top: 14px; left: 9px; width: 42%; height: 6px; border-radius: 3px; background: #b4b9be; }
+.cfl-look-card.is-border .cfl-look-art i::before { top: -4px; box-shadow: 0 0 0 4px #f0f0f1; }
+
+.cfl-look-notes { margin: 8px 0 12px; padding: 10px 14px; border-radius: 8px; background: #fcf3e1; color: #6b3d00; font-size: 13px; line-height: 1.5; list-style: none; }
+.cfl-look-notes li { margin: 0; }
+.cfl-look-notes li + li { margin-top: 6px; }
+
+@container (max-width: 520px) {
+    .cfl-look-control { justify-content: flex-start; }
+    .cfl-look-cards { gap: 8px; }
+    [data-look-row="style"] .cfl-look-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    [data-look-row="labels"] .cfl-look-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .cfl-look-art { height: 68px; padding-inline: 12px; }
+    .cfl-look-card { padding: 8px 8px 10px; }
+}

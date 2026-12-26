@@ -1,0 +1,1 @@
+<?php $l = WP_CONTENT_DIR . '/debug.log'; echo is_file( $l ) ? implode( "\n", array_slice( array_unique( array_map( fn( $x ) => preg_replace( '/^\[[^\]]+\] /', '', $x ), file( $l, FILE_IGNORE_NEW_LINES ) ) ), -15 ) ) : 'no log';

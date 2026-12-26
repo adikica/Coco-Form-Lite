@@ -1,0 +1,117 @@
+/** Coco Form Lite: the form editor in wp-admin. WordPress's own controls; this file adds the layout. */
+
+.cfl-editor { margin-top: 20px; }
+.cfl-editor [hidden] { display: none !important; }
+.cfl-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; border-bottom: 1px solid #c3c4c7; }
+.cfl-tabs button { min-height: 40px; margin-bottom: -1px; padding: 8px 16px; border: 1px solid transparent; border-radius: 4px 4px 0 0; background: none; color: #2c3338; font-size: 14px; cursor: pointer; }
+.cfl-tabs button:hover { color: var(--wp-admin-theme-color, #2271b1); }
+.cfl-tabs button[aria-selected="true"] { border-color: #c3c4c7; border-bottom-color: #fff; background: #fff; font-weight: 600; }
+.cfl-tabs button:focus-visible, .cfl-card-open:focus-visible, .cfl-tool:focus-visible, .cfl-checks button:focus-visible { outline: 2px solid var(--wp-admin-theme-color, #2271b1); outline-offset: 1px; box-shadow: none; }
+
+.cfl-panel { margin: 0 0 20px; padding: 20px; border: 1px solid #c3c4c7; background: #fff; }
+.is-ready .cfl-panel { border-top: 0; }
+.is-ready .cfl-panel-title { display: none; }
+
+.cfl-row { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 4px 20px; align-items: start; margin-bottom: 18px; }
+.cfl-row.description { padding-left: 240px; display: block; }
+.cfl-label { padding-top: 6px; font-weight: 600; }
+.cfl-row .regular-text { width: 100%; max-width: 460px; }
+.cfl-more { margin-top: 24px; }
+.cfl-more summary { margin-bottom: 16px; cursor: pointer; color: var(--wp-admin-theme-color, #2271b1); }
+
+/* ---- What the form still needs ---- */
+
+.cfl-checks { margin: 0 0 16px; padding: 8px 12px; border: 1px solid #c3c4c7; border-left: 4px solid #dba617; background: #fff; }
+.cfl-checks li { margin: 0; }
+.cfl-checks button { min-height: 28px; padding: 4px 0; border: 0; background: none; color: #2c3338; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+/* ---- Fields and preview ---- */
+
+.cfl-build { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(320px, 1.1fr); gap: 24px; align-items: start; }
+.cfl-units { margin: 0; padding: 0; list-style: none; }
+.cfl-card { margin: 0 0 8px; border: 1px solid #c3c4c7; border-radius: 6px; background: #fff; }
+.cfl-card.is-open { border-color: var(--wp-admin-theme-color, #2271b1); box-shadow: 0 0 0 1px var(--wp-admin-theme-color, #2271b1); }
+.cfl-card.is-dragged { opacity: .45; }
+.cfl-card.is-over { box-shadow: 0 -3px 0 var(--wp-admin-theme-color, #2271b1); }
+.cfl-card.is-send { background: #f6f7f7; }
+.cfl-card-head { display: flex; align-items: center; gap: 2px; padding: 4px 6px 4px 8px; }
+.cfl-grip { color: #8c8f94; cursor: grab; }
+.cfl-card-open { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; min-height: 40px; padding: 4px 6px; border: 0; background: none; text-align: left; cursor: pointer; }
+.cfl-card-open .dashicons { flex: none; color: #50575e; }
+.cfl-card-text { display: grid; gap: 1px; min-width: 0; }
+.cfl-card-name { display: flex; gap: 4px; min-width: 0; }
+.cfl-card-title { overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.cfl-card-star { color: #b32d2e; }
+.cfl-card-kind { color: #646970; font-size: 12px; }
+.cfl-tool { display: grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 4px; background: none; color: #50575e; cursor: pointer; }
+.cfl-tool:hover:not(:disabled) { background: #f0f0f1; color: #1d2327; }
+.cfl-tool:disabled { opacity: .3; cursor: default; }
+.cfl-drop:hover:not(:disabled) { color: #b32d2e; }
+.cfl-card-body { padding: 8px 16px 16px; border-top: 1px solid #dcdcde; }
+.cfl-set { margin: 12px 0; }
+.cfl-set > label { display: block; margin-bottom: 4px; font-weight: 600; }
+.cfl-set :is(input, select, textarea) { width: 100%; max-width: none; }
+.cfl-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.cfl-pair .cfl-set { margin-bottom: 4px; }
+.cfl-tick { display: block; margin: 12px 0; }
+.cfl-card-body summary { margin-top: 12px; color: #50575e; cursor: pointer; }
+
+.cfl-start { padding: 4px 0 12px; }
+.cfl-start h3 { margin: 0 0 4px; font-size: 18px; }
+.cfl-start textarea { width: 100%; font-size: 14px; line-height: 1.7; }
+.cfl-start label { font-weight: 600; }
+.cfl-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cfl-chips .button { display: inline-flex; align-items: center; gap: 4px; }
+.cfl-editor .cfl-chips .button .dashicons { width: 16px; height: 16px; font-size: 16px; line-height: 1; }
+.cfl-chips-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.cfl-add { display: grid; gap: 8px; margin-top: 16px; }
+.cfl-undo { display: flex; gap: 6px; margin-top: 8px; }
+
+.cfl-build-preview { position: sticky; top: 48px; }
+.cfl-preview-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.cfl-preview-bar [aria-pressed="true"] { border-color: var(--wp-admin-theme-color, #2271b1); font-weight: 600; }
+#cfl-preview { display: block; width: 100%; min-height: 320px; margin: 0 auto; border: 1px solid #c3c4c7; border-radius: 6px; background: #fff; }
+#cfl-preview.is-loading { background: linear-gradient(100deg, #f6f7f7 40%, #fff 50%, #f6f7f7 60%) 0 0 / 200% 100%; }
+@media (prefers-reduced-motion: no-preference) { #cfl-preview.is-loading { animation: cfl-wait 1.4s linear infinite; } }
+@keyframes cfl-wait { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+/* ---- In the page or pop-up ---- */
+
+.cfl-choice { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 24px; }
+.cfl-choice legend { margin-bottom: 8px; font-weight: 600; }
+.cfl-choice-card { position: relative; display: grid; gap: 4px; width: 230px; padding: 14px; border: 1px solid #c3c4c7; border-radius: 6px; cursor: pointer; }
+.cfl-choice-card:has(:checked) { border-color: var(--wp-admin-theme-color, #2271b1); box-shadow: 0 0 0 1px var(--wp-admin-theme-color, #2271b1); }
+.cfl-choice-card input { position: absolute; z-index: 1; top: 20px; right: 18px; }
+.cfl-choice-art { position: relative; height: 84px; margin-bottom: 6px; border-radius: 4px; background: linear-gradient(#c3c4c7, #c3c4c7) 12px 12px / 50% 6px no-repeat, #f0f0f1; }
+.cfl-choice-art::before { content: ""; position: absolute; inset: 28px 12px 10px; border-radius: 3px; background: linear-gradient(#8c8f94, #8c8f94) 8px 8px / calc(100% - 16px) 7px no-repeat, linear-gradient(#8c8f94, #8c8f94) 8px 21px / calc(100% - 16px) 7px no-repeat, linear-gradient(#2271b1, #2271b1) 8px 34px / 34px 7px no-repeat, #fff; }
+.cfl-choice-popup .cfl-choice-art { background-color: #a7aaad; }
+.cfl-choice-popup .cfl-choice-art::before { inset: 14px 44px 14px; box-shadow: 0 4px 10px rgb(0 0 0 / .3); }
+
+@media (max-width: 1100px) {
+    .cfl-build { grid-template-columns: minmax(0, 1fr); }
+    .cfl-build-preview { position: static; }
+}
+
+@media (max-width: 782px) {
+    .cfl-panel { padding: 14px; }
+    .cfl-row { grid-template-columns: minmax(0, 1fr); }
+    .cfl-row.description { padding-left: 0; }
+    .cfl-tool { width: 40px; height: 40px; }
+}
+
+/* ---- Emails ---- */
+
+.cfl-mail-looks { margin-top: 24px; }
+.cfl-mail-looks .cfl-choice-card { width: 165px; }
+.cfl-mail-looks .cfl-choice-art { background: #f0f0f1; }
+.cfl-mail-letter .cfl-choice-art::before { inset: 10px 24px; background: linear-gradient(#8c8f94, #8c8f94) 8px 10px / 40% 5px no-repeat, linear-gradient(#c3c4c7, #c3c4c7) 8px 23px / calc(100% - 16px) 5px no-repeat, linear-gradient(#c3c4c7, #c3c4c7) 8px 34px / calc(100% - 16px) 5px no-repeat, linear-gradient(#c3c4c7, #c3c4c7) 8px 45px / 55% 5px no-repeat, #fff; }
+.cfl-mail-card .cfl-choice-art::before { inset: 10px 24px; background: linear-gradient(#2271b1, #2271b1) 0 0 / 100% 16px no-repeat, linear-gradient(#c3c4c7, #c3c4c7) 8px 26px / calc(100% - 16px) 5px no-repeat, linear-gradient(#e2e4e7, #e2e4e7) 8px 36px / calc(100% - 16px) 1px no-repeat, linear-gradient(#c3c4c7, #c3c4c7) 8px 43px / calc(100% - 16px) 5px no-repeat, #fff; }
+.cfl-mail-old .cfl-choice-art::before { inset: 10px 24px; background: linear-gradient(#173c50, #173c50) 0 0 / 100% 24px no-repeat, linear-gradient(#ffb017, #ffb017) 50% 17px / 22px 2px no-repeat, linear-gradient(#c3c4c7, #c3c4c7) 8px 33px / calc(100% - 16px) 5px no-repeat, linear-gradient(#c3c4c7, #c3c4c7) 8px 45px / 60% 5px no-repeat, #fff; }
+.cfl-mail-custom .cfl-choice-art::before { content: "</>"; inset: 10px 24px; display: grid; place-items: center; background: #fff; color: #50575e; font: 600 18px/1 ui-monospace, Consolas, monospace; }
+.cfl-mail-own { display: none; }
+.cfl-mail-looks:has([value=custom]:checked) + .cfl-mail-own, .cfl-mail-reply-more:has(.cfl-mail-looks [value=custom]:checked) .cfl-mail-own { display: grid; }
+.cfl-mail-reply { margin-top: 24px; padding-top: 24px; border-top: 1px solid #dcdcde; }
+.cfl-mail-reply:not(:has(#reply_on:checked)) .cfl-mail-reply-more { display: none; }
+.cfl-mail-preview { margin-top: 12px; }
+.cfl-mail-preview iframe { display: block; width: 100%; max-width: 680px; height: 460px; border: 1px solid #c3c4c7; border-radius: 6px; background: #fff; }
+.cfl-mail-subject { margin: 0 0 8px; font-weight: 600; }

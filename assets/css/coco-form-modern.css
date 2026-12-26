@@ -1,0 +1,293 @@
+/**
+ * Coco Form Lite: «Modern» (Settings → Look, or a form's own «Look» tab). Stands alone, coco-form-minimal.css is not
+ * needed.
+ *
+ * The choices of the owner arrive as variables: --cfl-accent, --cfl-box, --cfl-ink, --cfl-radius, --cfl-space,
+ * --cfl-font, --cfl-size; --cfl-label (colour of the labels) is for a theme only. The site's stand on :root, a form's own ones on its box; a theme can set them too.
+ * Everything here belongs to .cfl-modern, so a form of another style on the same page stays as it is. :where() keeps
+ * the rules as light as one class: a theme overrides them with .my-section .cfl-field.
+ */
+.cfl-wrap.cfl-modern {
+    --_accent: var(--cfl-accent, #1f5fbf);
+    --_radius: var(--cfl-radius, 8px);
+    --_space: var(--cfl-space, 1);
+    --_pad: 14px;
+    --_ink: var(--cfl-ink, #1d2430);
+    --_paper: var(--cfl-box, #fff);
+    --_soft: color-mix(in srgb, var(--_ink) 72%, transparent);
+    --_line: color-mix(in srgb, var(--_ink) 58%, transparent);
+    --_bad: #b3261e;
+    --_good: #1b6b35;
+    --_accent-text: color-mix(in srgb, var(--_accent) 80%, var(--_ink)); /* small letters in a light accent stay readable */
+
+    container-type: inline-size;
+    color-scheme: var(--cfl-scheme, inherit);
+    max-width: 640px;
+    margin: 24px auto;
+    padding: calc(clamp(20px, 5cqi, 36px) * var(--_space));
+    background: var(--_paper);
+    color: var(--_ink);
+    border-radius: calc(var(--_radius) * 1.5);
+    box-shadow: 0 0 0 1px rgb(20 30 50 / .08), 0 12px 32px rgb(20 30 50 / .08);
+    font-family: var(--cfl-font, inherit);
+    font-size: var(--cfl-size, inherit);
+}
+
+/* Straight on the section: no edge, no shadow, no inner distance. */
+.cfl-wrap.cfl-modern.cfl-nobox { padding: 0; border-radius: 0; box-shadow: none; }
+
+/* Dark where the page itself says it can be dark (color-scheme), or where the form's box is dark. */
+@supports (color: light-dark(#000, #fff)) {
+    .cfl-wrap.cfl-modern {
+        --_ink: var(--cfl-ink, light-dark(#1d2430, #eef1f6));
+        --_paper: var(--cfl-box, light-dark(#fff, #1b1f27));
+        --_bad: light-dark(#b3261e, #ff9d94);
+        --_good: light-dark(#1b6b35, #83d79c);
+    }
+}
+
+:where(.cfl-wrap.cfl-modern), :where(.cfl-modern) *, :where(.cfl-modern) *::before, :where(.cfl-modern) *::after { box-sizing: border-box; }
+
+/* ---- Head ---- */
+
+:where(.cfl-modern) .cfl-upper-title {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+:where(.cfl-modern) .cfl-upper-title .cfl-icon { width: 48px; height: 48px; flex-shrink: 0; object-fit: contain; display: block; }
+:where(.cfl-modern) .cfl-title { margin: 0 0 8px; color: inherit; font-size: clamp(1.375rem, 5cqi, 1.75rem); font-weight: 650; line-height: 1.2; text-wrap: balance; }
+:where(.cfl-modern) .cfl-sub { margin: 0; color: var(--_soft); line-height: 1.5; text-wrap: pretty; }
+.cfl-wrap:where(.cfl-modern) > :is(.cfl-title, .cfl-sub):not(:has(+ .cfl-sub:not([hidden]))) { margin-bottom: calc(24px * var(--_space)); }
+
+/* ---- Rows: one column, two where there is room and the owner asked for it ---- */
+
+:where(.cfl-modern) .cfl-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(20px * var(--_space)) 16px; }
+:where(.cfl-modern) .cfl-form > * { grid-column: 1 / -1; min-width: 0; margin: 0; }
+
+@container (min-width: 460px) {
+    :where(.cfl-modern) .cfl-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    :where(.cfl-modern) .cfl-form > .cfl-half { grid-column: auto; }
+}
+
+:where(.cfl-modern) .cfl-form > p { color: var(--_soft); line-height: 1.5; }
+
+/* ---- Fields ---- */
+
+:where(.cfl-modern) .cfl-field { display: flex; flex-direction: column; gap: calc(8px * var(--_space)); }
+:where(.cfl-modern) .cfl-field > label:not(:has(input)), :where(.cfl-modern) .cfl-field > legend { color: var(--cfl-label, inherit); font-weight: 600; line-height: 1.35; }
+
+:where(.cfl-modern) .cfl-field input:not([type=checkbox], [type=radio], [type=file], [type=range], [type=color]),
+:where(.cfl-modern) .cfl-field select,
+:where(.cfl-modern) .cfl-field textarea {
+    width: 100%;
+    min-height: clamp(42px, 48px * var(--_space), 58px);
+    margin: 0;
+    padding: calc(11px * var(--_space)) var(--_pad);
+    border: 1px solid var(--_line);
+    border-radius: var(--_radius);
+    background-color: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: max(16px, 1em); /* below 16px an iPhone zooms the page in on every tap */
+    line-height: 1.5;
+    transition: border-color .15s, box-shadow .15s;
+}
+
+:where(.cfl-modern) .cfl-field textarea { min-height: 128px; max-height: 60vh; resize: vertical; field-sizing: content; }
+:where(.cfl-modern) .cfl-field ::placeholder { color: var(--_soft); opacity: 1; }
+
+:where(.cfl-modern) .cfl-field select {
+    padding-inline-end: 42px;
+    appearance: none;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%237d8796' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 7.5 5 5 5-5'/%3E%3C/svg%3E") no-repeat right 14px center / 18px;
+}
+
+:where(.cfl-modern) .cfl-field select option { background: Canvas; color: CanvasText; }
+[dir=rtl] :where(.cfl-modern) .cfl-field select { background-position: left 14px center; }
+
+:where(.cfl-modern) .cfl-field :is(input:not([type=checkbox], [type=radio]), select, textarea):hover { border-color: var(--_ink); }
+
+:where(.cfl-modern) .cfl-field :is(input:not([type=checkbox], [type=radio]), select, textarea):focus-visible {
+    outline: 2px solid transparent; /* seen in Windows high contrast, where shadows are not */
+    border-color: var(--_accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--_accent) 28%, transparent);
+}
+
+:where(.cfl-modern) .cfl-field input[type=file] { width: 100%; padding: 14px; border: 1px dashed var(--_line); border-radius: var(--_radius); color: var(--_soft); font: inherit; cursor: pointer; }
+:where(.cfl-modern) .cfl-field input[type=file]::file-selector-button { margin-inline-end: 12px; padding: 8px 14px; border: 1px solid var(--_line); border-radius: calc(var(--_radius) * .75); background: transparent; color: var(--_ink); font: inherit; cursor: pointer; }
+
+/* ---- The shape of a field: a box (above), a line, or a soft ground with a line ---- */
+
+.cfl-wrap.cfl-modern.cfl-fields-line { --_pad: 0px; }
+:is(.cfl-fields-line, .cfl-fields-soft):where(.cfl-modern) .cfl-field :is(input:not([type=checkbox], [type=radio], [type=file], [type=range], [type=color]), select, textarea) { border-width: 0 0 1px; border-radius: 0; }
+:is(.cfl-fields-line, .cfl-fields-soft):where(.cfl-modern) .cfl-field :is(input:not([type=checkbox], [type=radio], [type=file], [type=range], [type=color]), select, textarea):focus-visible { box-shadow: 0 1px 0 var(--_accent); }
+.cfl-fields-line:where(.cfl-modern) .cfl-field select { background-position: right 0 center; }
+.cfl-fields-line:where(.cfl-modern) fieldset.cfl-field { flex-flow: row wrap; gap: 6px 24px; }
+.cfl-fields-line:where(.cfl-modern) fieldset.cfl-field > label:has(> :is([type=radio], [type=checkbox])) { min-height: 32px; padding: 4px 0; border: 0; background: none; box-shadow: none; }
+.cfl-fields-soft:where(.cfl-modern) .cfl-field :is(input:not([type=checkbox], [type=radio], [type=file], [type=range], [type=color]), select, textarea) { background-color: color-mix(in srgb, var(--_ink) 6%, transparent); border-start-start-radius: var(--_radius); border-start-end-radius: var(--_radius); }
+
+/* ---- Where the label starts ----
+   .cfl-labels-inside  in the empty field; moves up, small, inside the field
+   .cfl-labels-notch   in the empty field; moves up onto the border
+   .cfl-labels-border  on the border from the start
+   It moves when somebody clicks into the field, points at it, or has written something. Only a plain question before
+   one field, and not a long one (.cfl-long). Without :has() none of this counts and the label stays above. */
+
+:is(.cfl-labels-inside, .cfl-labels-notch, .cfl-labels-border):where(.cfl-modern) .cfl-field:has(> label:not(.cfl-long) + :is(input:not([type=checkbox], [type=radio], [type=file], [type=range], [type=color]), select, textarea)) {
+    position: relative;
+
+    & > label {
+        position: absolute;
+        z-index: 1;
+        overflow: hidden;
+        max-width: calc(100% - var(--_pad) - 10px);
+        color: var(--cfl-label, var(--_soft));
+        font-weight: 500;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        pointer-events: none;
+    }
+
+    &:focus-within > label { color: var(--_accent-text); }
+    &:has(> .cfl-field-error:not(:empty)) > label { color: var(--_bad); }
+
+    /* Nothing in it and nobody at it: the label stands where the answer will be. A date shows its pattern even when it
+       is empty, so there it takes the class the script gives an empty field. */
+    &:not(:hover, :focus-within):is(:has(> :is(input, textarea):placeholder-shown:not(:autofill)), :has(> select > option[value=""]:checked), .is-empty:has(> :is([type=date], [type=time], [type=datetime-local], [type=month], [type=week]))) {
+        & > :is(input, textarea)::placeholder { color: transparent; }
+        & > :is(select, [type=date], [type=time], [type=datetime-local], [type=month], [type=week]) { color: transparent; }
+    }
+}
+
+.cfl-labels-inside:where(.cfl-modern) .cfl-field:has(> label:not(.cfl-long) + :is(input:not([type=checkbox], [type=radio], [type=file], [type=range], [type=color]), select, textarea)) {
+    & > label { top: calc(8px * var(--_space)); left: calc(var(--_pad) + 1px); font-size: max(12px, .75em); line-height: 1.4; }
+    & > :is(input, select) { min-height: calc(40px + 18px * var(--_space)); padding-block: calc(14px + 10px * var(--_space)) calc(7px * var(--_space)); }
+    & > textarea { padding-top: calc(16px + 12px * var(--_space)); }
+
+    &:not(:hover, :focus-within):is(:has(> :is(input, textarea):placeholder-shown:not(:autofill)), :has(> select > option[value=""]:checked), .is-empty:has(> :is([type=date], [type=time], [type=datetime-local], [type=month], [type=week]))) > label { top: calc(8px + 10px * var(--_space)); font-size: 1em; font-weight: 400; line-height: 1.5; }
+}
+
+:is(.cfl-labels-notch, .cfl-labels-border):where(.cfl-modern) .cfl-field:has(> label:not(.cfl-long) + :is(input:not([type=checkbox], [type=radio], [type=file], [type=range], [type=color]), select, textarea)) {
+    margin-top: .5em;
+
+    & > label { top: 0; left: calc(var(--_pad) - 4px); padding: 0 5px; translate: 0 -50%; background: var(--_paper); font-size: max(13px, .8125em); line-height: 1.3; }
+}
+
+.cfl-labels-notch:where(.cfl-modern) .cfl-field:has(> label:not(.cfl-long) + :is(input:not([type=checkbox], [type=radio], [type=file], [type=range], [type=color]), select, textarea)) {
+    &:not(:hover, :focus-within):is(:has(> :is(input, textarea):placeholder-shown:not(:autofill)), :has(> select > option[value=""]:checked), .is-empty:has(> :is([type=date], [type=time], [type=datetime-local], [type=month], [type=week]))) > label { top: calc(clamp(42px, 48px * var(--_space), 58px) / 2); background: none; font-size: 1em; font-weight: 400; line-height: 1.5; }
+}
+
+[dir=rtl] :is(.cfl-labels-inside, .cfl-labels-notch, .cfl-labels-border):where(.cfl-modern) .cfl-field > label { right: var(--_pad); left: auto; }
+
+@media (prefers-reduced-motion: no-preference) {
+    :is(.cfl-labels-inside, .cfl-labels-notch):where(.cfl-modern) .cfl-field > label { transition: top .14s ease-out, font-size .14s ease-out, color .14s; }
+}
+
+/* ---- Choices: the whole line is the target ---- */
+
+:where(.cfl-modern) fieldset.cfl-field { gap: 8px; min-inline-size: 0; padding: 0; border: 0; }
+:where(.cfl-modern) fieldset.cfl-field > legend { float: left; width: 100%; padding: 0; }
+
+:where(.cfl-modern) .cfl-field label:has(> :is([type=radio], [type=checkbox])) {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    line-height: 1.5;
+    cursor: pointer;
+}
+
+:where(.cfl-modern) fieldset.cfl-field > label:has(> :is([type=radio], [type=checkbox])) {
+    min-height: clamp(42px, 48px * var(--_space), 58px);
+    padding: calc(11px * var(--_space)) 14px;
+    border: 1px solid var(--_line);
+    border-radius: var(--_radius);
+    transition: border-color .15s, background-color .15s;
+}
+
+:where(.cfl-modern) fieldset.cfl-field > label:has(> :is([type=radio], [type=checkbox])):hover { border-color: var(--_ink); }
+
+:where(.cfl-modern) fieldset.cfl-field > label:has(> :checked) {
+    border-color: var(--_accent);
+    background: color-mix(in srgb, var(--_accent) 8%, transparent);
+    box-shadow: inset 0 0 0 1px var(--_accent);
+}
+
+:where(.cfl-modern) .cfl-field :is([type=radio], [type=checkbox]) { flex: none; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--_accent); cursor: pointer; }
+:where(.cfl-modern) .cfl-field :is([type=radio], [type=checkbox]):focus-visible { outline: 3px solid color-mix(in srgb, var(--_accent) 45%, transparent); outline-offset: 2px; }
+
+/* ---- What is wrong, next to the field ---- */
+
+:where(.cfl-modern) .cfl-field [aria-invalid="true"]:not([type=radio], [type=checkbox]), :where(.cfl-modern) .cfl-field .cfl-invalid { border-color: var(--_bad); box-shadow: inset 0 0 0 1px var(--_bad); }
+:where(.cfl-modern) .cfl-field-error { display: block; color: var(--_bad); font-size: .9375em; line-height: 1.4; }
+
+/* ---- Buttons ---- */
+
+:where(.cfl-modern) .cfl-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+
+:where(.cfl-modern) .cfl-form button[type=submit], :where(.cfl-modern) .cfl-form input[type=submit], .cfl-open:where(.cfl-modern) {
+    --_accent: var(--cfl-accent, #1f5fbf);
+    position: relative;
+    min-height: 48px;
+    padding: 12px 28px;
+    border: 0;
+    border-radius: var(--cfl-radius, 8px);
+    background: var(--_accent);
+    color: #fff;
+    font: inherit;
+    font-weight: 600;
+    line-height: 1.5;
+    cursor: pointer;
+    transition: background-color .15s, translate .1s;
+}
+
+/* A light colour gets dark letters, a dark one white letters. */
+@supports (color: contrast-color(#000)) {
+    :where(.cfl-modern) .cfl-form button[type=submit], :where(.cfl-modern) .cfl-form input[type=submit], .cfl-open:where(.cfl-modern) { color: contrast-color(var(--_accent)); }
+}
+
+:is(:where(.cfl-modern) .cfl-form :is(button, input)[type=submit], .cfl-open:where(.cfl-modern)):hover { background: color-mix(in srgb, var(--_accent) 86%, #000); }
+:is(:where(.cfl-modern) .cfl-form :is(button, input)[type=submit], .cfl-open:where(.cfl-modern)):active { translate: 0 1px; }
+:is(:where(.cfl-modern) .cfl-form :is(button, input)[type=submit], .cfl-open:where(.cfl-modern)):focus-visible { outline: 3px solid color-mix(in srgb, var(--_accent) 45%, transparent); outline-offset: 2px; }
+:where(.cfl-modern) .cfl-form :is(button, input)[type=submit]:disabled { opacity: .7; cursor: progress; }
+
+:where(.cfl-modern) .cfl-form[aria-busy="true"] button[type=submit]::after {
+    content: "";
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    margin-inline-start: 10px;
+    vertical-align: -.125em;
+    border: 2px solid currentColor;
+    border-inline-end-color: transparent;
+    border-radius: 50%;
+    animation: cfl-turn .8s linear infinite;
+}
+
+@keyframes cfl-turn { to { rotate: 1turn; } }
+
+@container (max-width: 459px) {
+    :where(.cfl-modern) .cfl-actions > button, :where(.cfl-modern) .cfl-field > button[type=submit] { width: 100%; }
+}
+
+/* ---- Answer of the site ---- */
+
+:where(.cfl-modern) .cfl-error, :where(.cfl-modern) .cfl-success { display: none; margin-bottom: 20px; padding: 14px 16px; border: 1px solid; border-inline-start-width: 4px; border-radius: var(--_radius); line-height: 1.5; }
+:where(.cfl-modern) .cfl-error { color: var(--_bad); background: color-mix(in srgb, var(--_bad) 7%, transparent); }
+:where(.cfl-modern) .cfl-success { color: var(--_good); background: color-mix(in srgb, var(--_good) 8%, transparent); }
+
+@media (prefers-reduced-motion: no-preference) {
+    :where(.cfl-modern) .cfl-error, :where(.cfl-modern) .cfl-success { transition: opacity .25s, translate .25s; }
+
+    @starting-style {
+        :where(.cfl-modern) .cfl-error, :where(.cfl-modern) .cfl-success { opacity: 0; translate: 0 -6px; }
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cfl-wrap:where(.cfl-modern) *, .cfl-open:where(.cfl-modern) { transition: none !important; }
+    :where(.cfl-modern) .cfl-form[aria-busy="true"] button[type=submit]::after { animation-duration: 3s; }
+}
